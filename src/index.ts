@@ -16,13 +16,14 @@
 // local session.
 
 import { loadDotenvSafely, parseBoolEnv, runMcp, readEnvVar, readPortEnv } from '@chrischall/mcp-utils';
+import { FETCHPROXY_DEFAULT_PORT } from '@chrischall/mcp-utils/fetchproxy';
 import { createFileStatePersistence, resolveStateFile } from '@chrischall/mcp-utils/session';
 import { MyAtriumHealthAuth, type DeviceRecord } from './auth.js';
 import { MyAtriumHealthClient } from './client.js';
 import { ServerTransport } from './transport-server.js';
 import { PatientContext } from './patient-context.js';
 import { registerPatientTools } from './tools/patients.js';
-import { DEFAULT_PORT, FetchproxyTransport } from './transport-fetchproxy.js';
+import { FetchproxyTransport } from './transport-fetchproxy.js';
 import type { MahTransport } from './transport.js';
 import { registerAccountTools } from './tools/account.js';
 import { registerAuthTools } from './tools/auth.js';
@@ -91,7 +92,12 @@ if (!bridgeless && (username !== undefined || password !== undefined)) {
 // behind a confirmation. This is the switch for an install that must never send.
 const readOnly = parseBoolEnv('MAH_READ_ONLY', { default: false });
 
-const port = readPortEnv('MAH_WS_PORT', DEFAULT_PORT);
+// No fallback: an unset MAH_WS_PORT forwards no port, so @fetchproxy/server's
+// own `FETCHPROXY_WS_PORT ?? 37149` default applies (a literal 37149 here would
+// silently defeat FETCHPROXY_WS_PORT).
+const port = readPortEnv('MAH_WS_PORT');
+// For the banner only — the port the bridge will actually bind.
+const shownPort = port ?? readPortEnv('FETCHPROXY_WS_PORT') ?? FETCHPROXY_DEFAULT_PORT;
 let transport: MahTransport;
 let auth: MyAtriumHealthAuth | undefined;
 let bridge: FetchproxyTransport | undefined;
@@ -146,7 +152,7 @@ await runMcp({
     ? `[myatriumhealth-mcp] v${VERSION} — bridge-less sign-in as the configured account. ` +
       'Verification codes go to the account holder; no browser required. ' +
       'This project was developed and is maintained by AI. Use at your own discretion.'
-    : `[myatriumhealth-mcp] v${VERSION} — MyChart via @fetchproxy/server on 127.0.0.1:${port}. ` +
+    : `[myatriumhealth-mcp] v${VERSION} — MyChart via @fetchproxy/server on 127.0.0.1:${shownPort}. ` +
       'Requests are relayed through your signed-in my.atriumhealth.org tab; the session cookie is never read. ' +
       'This project was developed and is maintained by AI. Use at your own discretion.',
   deps: client,

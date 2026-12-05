@@ -7,16 +7,17 @@
 import { componentText, messageHtmlToText, normalizePlain, type MessageImage } from './message-html.js';
 import { looksLikeRtf, rtfToText } from './rtf.js';
 import { tidy } from './tools/_project.js';
+import { asArray, asBoolean, asRecord, type JsonRecord } from '@chrischall/mcp-utils';
 
-type Rec = Record<string, unknown>;
+type Rec = JsonRecord;
 
 /** Most report text kept per part; a report is rarely near this. */
 export const REPORT_TEXT_MAX_CHARS = 60_000;
 /** Trend points kept per component, newest first. */
 export const HISTORY_POINTS = 10;
 
-const rec = (v: unknown): Rec => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Rec) : {});
-const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+const rec = (v: unknown): Rec => asRecord(v) ?? {};
+const list = asArray;
 const str = (v: unknown): string | undefined => {
   if (typeof v === 'number' && Number.isFinite(v)) return String(v);
   if (typeof v !== 'string') return undefined;
@@ -30,7 +31,7 @@ const first = (...vs: unknown[]): string | undefined => {
   }
   return undefined;
 };
-const bool = (v: unknown): boolean | undefined => (typeof v === 'boolean' ? v : undefined);
+const bool = asBoolean;
 
 /** Text and images gathered for one result, numbered across all its parts. */
 class Collector {

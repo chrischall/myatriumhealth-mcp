@@ -14,18 +14,17 @@ import {
 import { McpToolError } from '@chrischall/mcp-utils';
 import type { BinaryResult, FetchInit, FetchResult, MahTransport } from './transport.js';
 
-/**
- * The whole fetchproxy fleet shares this concentrator port — the ContextMint
- * Bridge extension dials this one port and servers host/peer-elect on it. Picking a
- * "unique" port means the extension never connects.
- */
-export const DEFAULT_PORT = 37_149;
-
 /** MyChart is served under this path, not the host root. */
 export const APP_ROOT = 'myatriumhealth';
 
 export interface FetchproxyTransportOptions {
-  port?: number;
+  /**
+   * The concentrator port, ONLY when overriding (MAH_WS_PORT). Left unset,
+   * nothing is forwarded and `@fetchproxy/server` applies
+   * `FETCHPROXY_WS_PORT ?? 37149` — the one port the whole fleet and the
+   * ContextMint Bridge extension share.
+   */
+  port?: number | undefined;
   server?: string;
   version: string;
   fetchTimeoutMs?: number;
@@ -33,12 +32,10 @@ export interface FetchproxyTransportOptions {
 
 export class FetchproxyTransport implements MahTransport {
   private readonly inner: FetchproxyVerbTransport;
-  private readonly port: number;
 
   constructor(opts: FetchproxyTransportOptions) {
-    this.port = opts.port ?? DEFAULT_PORT;
     this.inner = createFetchproxyTransport<FetchproxyVerbTransport>({
-      port: this.port,
+      port: opts.port,
       serverName: opts.server ?? 'myatriumhealth-mcp',
       version: opts.version,
       logListening: true,

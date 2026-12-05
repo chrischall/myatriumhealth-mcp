@@ -1,12 +1,12 @@
 import { z } from 'zod';
 import { healthMeta } from './hints.js';
-import { minifiedResult, toolAnnotations } from '@chrischall/mcp-utils';
+import { isBriefView, minifiedResult, toolAnnotations } from '@chrischall/mcp-utils';
 import { isCompact, viewArg, viewResponse } from '../view.js';
 import type { McpServer } from '@modelcontextprotocol/server';
 import type { MyAtriumHealthClient } from '../client.js';
 import type { PatientContext } from '../patient-context.js';
 import { project, tidy } from './_project.js';
-import { briefResult, briefUpcomingVisits, briefViewArg, isBrief } from '../brief.js';
+import { briefUpcomingVisits, briefViewArg, patientBriefResult } from '../brief.js';
 
 /** Epic's visit endpoints are the older form-encoded generation. */
 export function registerVisitTools(
@@ -38,8 +38,8 @@ export function registerVisitTools(
           ComponentNumber: '5',
         }, {}, { retryOnTimeout: true });
       });
-      if (isBrief(view)) {
-        return briefResult(
+      if (isBriefView(view)) {
+        return patientBriefResult(
           served.patient,
           briefUpcomingVisits(served.data),
           'Visit type names are written by the health system.',

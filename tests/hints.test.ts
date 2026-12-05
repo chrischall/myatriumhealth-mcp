@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { NO_DATE, briefDate, briefLine } from '@chrischall/mcp-utils';
 import { createTestHarness } from '@chrischall/mcp-utils/test';
 import { MyAtriumHealthAuth } from '../src/auth.js';
 import { MyAtriumHealthClient } from '../src/client.js';
@@ -26,6 +27,10 @@ type Listed = {
   inputSchema: { properties?: Record<string, { enum?: unknown[] }> };
   _meta?: { mint?: Record<string, unknown> };
 };
+
+// Brief dates are read in the user's zone (MCP_USER_TZ): pin it so the
+// fixtures' UTC instants land on the same calendar day on any machine.
+process.env.MCP_USER_TZ = 'America/New_York';
 
 const signedInPage =
   `<html><head><title>MyAtriumHealth - Home</title></head><body>` +
@@ -242,7 +247,7 @@ describe('_meta.mint on tools/list', () => {
   });
 });
 
-const BRIEF_LINE = /^.+ — (\d{4}-\d{2}-\d{2}\S*|no date) — .+$/;
+const BRIEF_LINE = /^.+ — (\d{4}-\d{2}-\d{2}|no date) — .+$/;
 
 function expectBrief(lines: string[]) {
   for (const l of lines) {
@@ -252,13 +257,13 @@ function expectBrief(lines: string[]) {
 }
 
 describe('brief view on the canonical reads', () => {
-  it('mah_list_messages answers one line per conversation, dated by its latest message', async () => {
+  it('mah_list_messages answers one line per conversation, dated by its latest message in the user\'s zone', async () => {
     const lines = await brief('mah_list_messages');
     expect(lines.shift()).toBe('-- patient: Pat');
     expect(lines).toHaveLength(3);
     expectBrief(lines);
-    expect(lines[0]).toBe('Your refill request — 2026-11-02T09:30:00Z — unread');
-    expect(lines[1]).toMatch(/^A very long subject line x+… — 2026-10-20T08:00:00Z — read$/);
+    expect(lines[0]).toBe('Your refill request — 2026-11-02 — unread');
+    expect(lines[1]).toMatch(/^A very long subject line x+… — 2026-10-20 — read$/);
     expect(lines[2]).toBe('(no subject) — no date — read');
   });
 
@@ -266,7 +271,7 @@ describe('brief view on the canonical reads', () => {
     const lines = await brief('mah_list_upcoming_visits');
     expect(lines.shift()).toBe('-- patient: Pat');
     expect(lines).toEqual([
-      'Lab Visit — 2026-11-04T08:00:00 — in progress',
+      'Lab Visit — 2026-11-04 — in progress',
       'Office Visit — 2026-11-06 — upcoming',
       'Appointment — no date — upcoming',
     ]);
@@ -292,7 +297,7 @@ describe('brief view on the canonical reads', () => {
 
 describe('brief helpers', () => {
   it('leads every brief answer with the patient the read ran as, as a note line', async () => {
-    const { briefResult } = await import('../src/brief.js');
+    const { patientBriefResult: briefResult } = await import('../src/brief.js');
     const data = (r: { content: { text: string }[] }) => (JSON.parse(r.content[0]!.text) as { data: string[] }).data;
     // A proxy read (a child's chart) names that patient, so the lines are not
     // mistaken for the account holder's.
@@ -306,7 +311,7 @@ describe('brief helpers', () => {
   });
 
   it('answers an empty read with the -- none note, after the patient note', async () => {
-    const { briefResult } = await import('../src/brief.js');
+    const { patientBriefResult: briefResult } = await import('../src/brief.js');
     const r = briefResult('Sam', [], 'Message subjects are written by clinic staff.');
     const env = JSON.parse(r.content[0]!.text) as { note: string; data: string[] };
     expect(env.data).toEqual(['-- patient: Sam', '-- none']);
@@ -314,34 +319,32 @@ describe('brief helpers', () => {
   });
 
   it('escapes a title that would read as a note, or as an escape', async () => {
-    const { briefLine } = await import('../src/brief.js');
-    expect(briefLine('-- none', 'no date', 'read')).toBe('\\-- none — no date — read');
-    expect(briefLine('\\already', 'no date', 'read')).toBe('\\\\already — no date — read');
-    expect(briefLine('--not a note', 'no date', 'read')).toBe('--not a note — no date — read');
+    const line = (title: string) => briefLine({ title, date: NO_DATE, status: 'read' });
+    expect(line('-- none')).toBe('\\-- none — no date — read');
+    expect(line('\\already')).toBe('\\\\already — no date — read');
+    expect(line('--not a note')).toBe('--not a note — no date — read');
   });
 
   it('cuts a line to 120 characters as a whole, title first', async () => {
-    const { briefLine } = await import('../src/brief.js');
-    const long = briefLine(`Statement ${'x'.repeat(200)}`, '2026-11-04', `${'9'.repeat(150)} due`);
+    const long = briefLine({ title: `Statement ${'x'.repeat(200)}`, date: '2026-11-04', status: `${'9'.repeat(150)} due` });
     expect(long.length).toBeLessThanOrEqual(120);
     expect(long.startsWith('Statement ')).toBe(true);
     expect(long).toContain(' — 2026-11-04 — ');
     // A short title keeps its whole text when only the status is long.
-    const st = briefLine('Guarantor', 'no date', 's'.repeat(300));
+    const st = briefLine({ title: 'Guarantor', date: NO_DATE, status: 's'.repeat(300) });
     expect(st.length).toBeLessThanOrEqual(120);
     expect(st.startsWith('Guarantor — no date — ')).toBe(true);
     // The title alone is cut when it is what overflows.
-    const t = briefLine('t'.repeat(300), 'no date', 'read');
+    const t = briefLine({ title: 't'.repeat(300), date: NO_DATE, status: 'read' });
     expect(t.length).toBe(120);
     expect(t.endsWith('… — no date — read')).toBe(true);
   });
 
   it('dates only what reads as a date', async () => {
-    const { isoDate } = await import('../src/brief.js');
-    expect(isoDate('Amount due')).toBe('no date');
-    expect(isoDate(undefined)).toBe('no date');
-    expect(isoDate('Due 1/5/2027')).toBe('2027-01-05');
-    expect(isoDate('2026-11-04')).toBe('2026-11-04');
+    expect(briefDate('Amount due')).toBe('no date');
+    expect(briefDate(undefined)).toBe('no date');
+    expect(briefDate('Due 1/5/2027')).toBe('2027-01-05');
+    expect(briefDate('2026-11-04')).toBe('2026-11-04');
   });
 
   it('a balance with no amount still reads as due, and a missing payload lists nothing', async () => {
