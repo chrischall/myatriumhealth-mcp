@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { NO_DATE, briefDate, briefLine } from '@chrischall/mcp-utils';
-import { createTestHarness } from '@chrischall/mcp-utils/test';
+import { createTestHarness, textOf } from '@chrischall/mcp-utils/test';
+import type { CallToolResult } from '@modelcontextprotocol/server';
 import { MyAtriumHealthAuth } from '../src/auth.js';
 import { MyAtriumHealthClient } from '../src/client.js';
 import { PatientContext } from '../src/patient-context.js';
@@ -298,7 +299,7 @@ describe('brief view on the canonical reads', () => {
 describe('brief helpers', () => {
   it('leads every brief answer with the patient the read ran as, as a note line', async () => {
     const { patientBriefResult: briefResult } = await import('../src/brief.js');
-    const data = (r: { content: { text: string }[] }) => (JSON.parse(r.content[0]!.text) as { data: string[] }).data;
+    const data = (r: CallToolResult) => (JSON.parse(textOf(r)) as { data: string[] }).data;
     // A proxy read (a child's chart) names that patient, so the lines are not
     // mistaken for the account holder's.
     expect(data(briefResult('Sam', ['Physical — no date — upcoming'], 'Visit types are written by the health system.'))).toEqual([
@@ -313,7 +314,7 @@ describe('brief helpers', () => {
   it('answers an empty read with the -- none note, after the patient note', async () => {
     const { patientBriefResult: briefResult } = await import('../src/brief.js');
     const r = briefResult('Sam', [], 'Message subjects are written by clinic staff.');
-    const env = JSON.parse(r.content[0]!.text) as { note: string; data: string[] };
+    const env = JSON.parse(textOf(r)) as { note: string; data: string[] };
     expect(env.data).toEqual(['-- patient: Sam', '-- none']);
     expect(env.note).toMatch(/^Message subjects are written by clinic staff\. /);
   });
