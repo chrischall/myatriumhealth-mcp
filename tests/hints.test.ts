@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { NO_DATE, briefDate, briefLine } from '@chrischall/mcp-utils';
-import { createTestHarness, textOf } from '@chrischall/mcp-utils/test';
+import { createTestHarness, expectMintHintContract, mintHintReport, textOf } from '@chrischall/mcp-utils/test';
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import { MyAtriumHealthAuth } from '../src/auth.js';
 import { MyAtriumHealthClient } from '../src/client.js';
@@ -142,11 +142,6 @@ async function brief(name: string, args: Record<string, unknown> = {}): Promise<
   return env.data as string[];
 }
 
-const DOMAINS = ['school', 'home', 'work', 'family', 'health', 'money', 'travel', 'food'];
-const INTENTS = ['whats-new', 'whats-due', 'whats-on', 'lookup', 'turn-on-off', 'send', 'change', 'other'];
-const KEYS = ['domain', 'intent', 'canonical', 'subject', 'when', 'aliases'];
-const CANONICAL_INTENTS = ['whats-new', 'whats-due', 'whats-on'];
-
 /** The intent every tool declares — this table is the assertion. */
 const EXPECTED_INTENT: Record<string, string> = {
   mah_auth_status: 'lookup',
@@ -182,59 +177,34 @@ const EXPECTED_INTENT: Record<string, string> = {
 
 const CANONICAL = ['mah_list_billing_accounts', 'mah_list_messages', 'mah_list_upcoming_visits'];
 
+/** {@link EXPECTED_INTENT} grouped the way `mintHintReport().byIntent` reports it. */
+function byIntent(table: Record<string, string>): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const [name, intent] of Object.entries(table)) (out[intent] ??= []).push(name);
+  for (const names of Object.values(out)) names.sort();
+  return out;
+}
+
+const sortedValues = (r: Record<string, string[]>) =>
+  Object.fromEntries(Object.entries(r).map(([k, v]) => [k, [...v].sort()]));
+
 describe('_meta.mint on tools/list', () => {
-  it('hints every served tool except the mcp-utils healthcheck, so a new tool cannot skip the decision', async () => {
-    const tools = await served();
-    expect(tools.filter((t) => !t._meta?.mint).map((t) => t.name)).toEqual(['mah_healthcheck']);
-    expect(tools.filter((t) => t._meta?.mint).map((t) => t.name).sort()).toEqual(Object.keys(EXPECTED_INTENT).sort());
+  // The host contract (shape, vocabulary, one domain, unprefixed aliases, at
+  // most one read-only canonical tool per read intent, a hint on every tool but
+  // mah_healthcheck) is the @chrischall/mcp-utils/test kit's; the tables above
+  // are this server's decisions.
+  it('meets the context-groups contract, in the health group', async () => {
+    expectMintHintContract(await served(), { prefix: 'mah', domain: 'health' });
   });
 
-  it.each(Object.entries(EXPECTED_INTENT))('%s is in the health group with intent %s', async (name, intent) => {
-    const mint = (await served()).find((t) => t.name === name)?._meta?.mint;
-    expect(mint?.domain).toBe('health');
-    expect(mint?.intent).toBe(intent);
+  it('declares the intent table, so a new tool cannot skip the decision', async () => {
+    const report = mintHintReport(await served(), { prefix: 'mah', domain: 'health' });
+    expect(sortedValues(report.byIntent)).toEqual(byIntent(EXPECTED_INTENT));
   });
 
-  it('every hint is shaped per the host contract', async () => {
-    for (const t of await served()) {
-      const mint = t._meta?.mint;
-      if (!mint) continue;
-      const props = t.inputSchema.properties ?? {};
-      expect(Object.keys(mint).filter((k) => !KEYS.includes(k)), t.name).toEqual([]);
-      expect(DOMAINS, t.name).toContain(mint.domain);
-      expect(INTENTS, t.name).toContain(mint.intent);
-      if ('canonical' in mint) expect(mint.canonical, t.name).toBe(true);
-      if ('subject' in mint) expect(props, t.name).toHaveProperty(mint.subject as string);
-      if ('when' in mint) {
-        const when = mint.when as Record<string, string>;
-        expect(Object.keys(when).sort(), t.name).toEqual(['end', 'start']);
-        expect(props, t.name).toHaveProperty(when.start!);
-        expect(props, t.name).toHaveProperty(when.end!);
-      }
-      if ('aliases' in mint) {
-        const aliases = mint.aliases as string[];
-        expect(aliases.length, t.name).toBeGreaterThan(0);
-        expect(aliases.length, t.name).toBeLessThanOrEqual(8);
-        for (const a of aliases) {
-          expect(a.length, t.name).toBeLessThanOrEqual(40);
-          expect(a, t.name).toBe(a.toLowerCase());
-          expect(a, t.name).not.toMatch(/^mah_/);
-        }
-      }
-    }
-  });
-
-  it('marks canonical only read-only what’s-new/due/on reads, at most one per intent', async () => {
-    const tools = await served();
-    const canonical = tools.filter((t) => t._meta?.mint?.canonical === true);
-    expect(canonical.map((t) => t.name).sort()).toEqual(CANONICAL);
-    for (const t of canonical) {
-      expect(t.annotations?.readOnlyHint, t.name).toBe(true);
-      expect(CANONICAL_INTENTS, t.name).toContain(t._meta?.mint?.intent);
-    }
-    for (const intent of CANONICAL_INTENTS) {
-      expect(canonical.filter((t) => t._meta?.mint?.intent === intent).length, intent).toBeLessThanOrEqual(1);
-    }
+  it('marks exactly the expected canonical reads', async () => {
+    const report = mintHintReport(await served(), { prefix: 'mah', domain: 'health' });
+    expect([...report.canonical].sort()).toEqual(CANONICAL);
   });
 
   it('declares no subject: the reads serve the session’s active patient, which is not a per-call argument', async () => {
