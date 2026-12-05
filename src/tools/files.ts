@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   McpToolError,
+  messageOf,
   toolAnnotations,
   UNTRUSTED_CONTENT_RULE,
   UNTRUSTED_DESCRIPTION_SUFFIX,
@@ -72,7 +73,7 @@ async function pdfText(file: PortalFile, fileName: string): Promise<{ blocks: Co
     const converted = await convertAttachment({ bytes: file.bytes, fileName, mimeType: file.mimeType, mode: 'text' });
     return converted === undefined ? { blocks: [] } : { blocks: convertedToContent(converted) as Content[] };
   } catch (e) {
-    return { blocks: [], note: `The PDF's text could not be extracted (${(e as Error).message}); the file itself is delivered.` };
+    return { blocks: [], note: `The PDF's text could not be extracted (${messageOf(e)}); the file itself is delivered.` };
   }
 }
 
@@ -375,7 +376,7 @@ async function section(read: () => Promise<unknown>): Promise<unknown> {
   } catch (e) {
     // A sign-in wall is the whole call's problem, not one section's.
     if ((e as Error).name === 'NotAcceptedError' || (e as Error).name === 'MfaRequiredError') throw e;
-    return { error: (e as Error).message };
+    return { error: messageOf(e) };
   }
 }
 

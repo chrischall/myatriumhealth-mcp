@@ -50,14 +50,14 @@ export const PROJECTED_ENDPOINTS = {
 
 const PROJECTED_TOOLS = Object.values(PROJECTED_ENDPOINTS).join(', ');
 
-const NOTE =
+export const VIEW_NOTE =
   'compact strips image/avatar URLs from every response, and on the readers with a projection ' +
   `derived from a captured payload (${PROJECTED_TOOLS}) also reduces each record to its ` +
   'clinically meaningful fields; "full" returns MyAtriumHealth\'s payload untouched. ' +
   'Every other reader gets the URL strip only, rather than a field list nobody verified.';
 
 /** The `view` parameter every read tool in this server takes. */
-export const viewArg = (): ReturnType<typeof viewParam> => viewParam(MAH_VIEWS, { note: NOTE });
+export const viewArg = (): ReturnType<typeof viewParam> => viewParam(MAH_VIEWS, { note: VIEW_NOTE });
 
 /** Whether the caller asked for the reduced rung. The default is `compact`. */
 export function isCompact(view: string | undefined): boolean {

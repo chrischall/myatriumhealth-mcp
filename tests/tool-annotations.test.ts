@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createTestHarness } from '@chrischall/mcp-utils/test';
+import { annotationProblems, listRegisteredTools } from '@chrischall/mcp-utils/test';
 import { MyAtriumHealthAuth } from '../src/auth.js';
 import { MyAtriumHealthClient } from '../src/client.js';
 import { PatientContext } from '../src/patient-context.js';
@@ -23,7 +23,8 @@ import { registerVisitTools } from '../src/tools/visits.js';
  * identical. `openWorldHint` likewise defaults to true when absent.
  *
  * Every registrar index.ts runs is called here; the count assertion guards
- * against one being dropped from this file.
+ * against one being dropped from this file. The generic rules are the
+ * @chrischall/mcp-utils/test kit's `annotationProblems`.
  */
 const stubTransport: MahTransport = {
   start: async () => {},
@@ -38,21 +39,18 @@ async function servedTools() {
     credentials: () => ({ username: 'u', password: 'p' }),
     persistence: { load: () => null, save: () => {} },
   });
-  const h = await createTestHarness((server) => {
-    registerRecordTools(server, client, patients);
-    registerResultTools(server, client, patients);
-    registerVisitTools(server, client, patients);
-    registerAccountTools(server, client, patients);
-    registerBillingTools(server, client, patients);
-    registerMessageTools(server, client, patients, { readOnly: false, attachmentsSupported: true });
-    registerFileTools(server, client, patients, { readOnly: false });
-    registerPatientTools(server, client, patients);
-    registerAuthTools(server, auth);
-    registerMahHealthcheckTool(server, client, { auth, bridge: undefined });
-  });
-  const { tools } = await h.client.listTools();
-  await h.close();
-  return tools;
+  return listRegisteredTools([
+    (server) => registerRecordTools(server, client, patients),
+    (server) => registerResultTools(server, client, patients),
+    (server) => registerVisitTools(server, client, patients),
+    (server) => registerAccountTools(server, client, patients),
+    (server) => registerBillingTools(server, client, patients),
+    (server) => registerMessageTools(server, client, patients, { readOnly: false, attachmentsSupported: true }),
+    (server) => registerFileTools(server, client, patients, { readOnly: false }),
+    (server) => registerPatientTools(server, client, patients),
+    (server) => registerAuthTools(server, auth),
+    (server) => registerMahHealthcheckTool(server, client, { auth, bridge: undefined }),
+  ]);
 }
 
 describe('tool annotations', () => {
@@ -60,23 +58,16 @@ describe('tool annotations', () => {
     expect(await servedTools()).toHaveLength(30);
   });
 
-  it('sets an explicit boolean destructiveHint on every write', async () => {
-    const undeclared = (await servedTools())
-      .filter((t) => t.annotations?.readOnlyHint !== true && typeof t.annotations?.destructiveHint !== 'boolean')
-      .map((t) => t.name);
-    expect(undeclared).toEqual([]);
+  // The fleet rules: boolean readOnlyHint and openWorldHint everywhere (every
+  // tool here reaches the portal, directly or through the bridge; mah_upload_slots
+  // hands out URLs into the host's upload store, an outside system), an
+  // explicit destructiveHint on every write, and no destructive or
+  // non-idempotent read.
+  it('follows the fleet annotation rules', async () => {
+    expect(annotationProblems(await servedTools())).toEqual([]);
   });
 
-  it('never lets a read claim to be destructive', async () => {
-    const contradictory = (await servedTools())
-      .filter((t) => t.annotations?.readOnlyHint === true && t.annotations?.destructiveHint === true)
-      .map((t) => t.name);
-    expect(contradictory).toEqual([]);
-  });
-
-  // mah_upload_slots touches no portal endpoint, but it hands out URLs into the
-  // host's upload store, an outside system the caller writes to.
-  it('marks every tool open-world (each one reaches the portal, directly or through the bridge)', async () => {
+  it('marks every tool open-world', async () => {
     const notOpen = (await servedTools())
       .filter((t) => t.annotations?.openWorldHint !== true)
       .map((t) => t.name);

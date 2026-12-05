@@ -17,7 +17,7 @@
 // fleet's, from @chrischall/mcp-utils/export. What is local is the portal's
 // own list of accepted file types and the wording that names these tools.
 
-import { McpToolError } from '@chrischall/mcp-utils';
+import { McpToolError, messageOf } from '@chrischall/mcp-utils';
 import {
   blobStoreFromEnv,
   MAX_UPLOAD_FILES,
@@ -59,7 +59,7 @@ export function asToolError<T>(fn: () => T): T {
     return fn();
   } catch (e) {
     if (e instanceof McpToolError) throw e;
-    throw new McpToolError((e as Error).message);
+    throw new McpToolError(messageOf(e));
   }
 }
 
@@ -158,7 +158,7 @@ export async function releaseBlobs(
       await store.delete(f.blobKey);
       deleted.push(f.filename);
     } catch (e) {
-      notDeleted.push({ filename: f.filename, error: e instanceof Error ? e.message : String(e) });
+      notDeleted.push({ filename: f.filename, error: messageOf(e) });
     }
   }
   return notDeleted.length > 0 ? { deleted, notDeleted } : { deleted };

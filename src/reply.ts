@@ -8,7 +8,7 @@
 
 import { createHash } from 'node:crypto';
 import type { CallToolResult, InputRequiredResult, ServerContext } from '@modelcontextprotocol/server';
-import { confirmationFromEnv, McpToolError, requireConfirmationWithFallback } from '@chrischall/mcp-utils';
+import { confirmationFromEnv, McpToolError, messageOf, requireConfirmationWithFallback } from '@chrischall/mcp-utils';
 import { parse } from 'node-html-parser';
 import type { MyAtriumHealthClient } from './client.js';
 import type { PatientContext } from './patient-context.js';
@@ -175,7 +175,7 @@ async function prepareAttachments(
             `${f.filename} is too large: over the portal limit of ${maxBytes / 1024} KB.`,
           );
         }
-        throw new McpToolError(`${f.filename} could not be read from the upload store (${(e as Error).message}).`, {
+        throw new McpToolError(`${f.filename} could not be read from the upload store (${messageOf(e)}).`, {
           hint:
             'PUT the file to its slot first. A slot expires, and a file is deleted once a reply ' +
             'carrying it is sent — mint a fresh one with mah_upload_slots.',
@@ -420,7 +420,7 @@ export async function replyToConversation(
         throw e;
       }
       throw new McpToolError(
-        `The reply may have been sent — the portal's answer could not be read (${(e as Error).message}).`,
+        `The reply may have been sent — the portal's answer could not be read (${messageOf(e)}).`,
         { hint: UNCERTAIN_HINT },
       );
     }

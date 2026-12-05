@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { createTestHarness } from '@chrischall/mcp-utils/test';
+import { NO_DATE, briefDate, briefLine } from '@chrischall/mcp-utils';
+import { createTestHarness, expectMintHintContract, mintHintReport, textOf } from '@chrischall/mcp-utils/test';
+import type { CallToolResult } from '@modelcontextprotocol/server';
 import { MyAtriumHealthAuth } from '../src/auth.js';
 import { MyAtriumHealthClient } from '../src/client.js';
 import { PatientContext } from '../src/patient-context.js';
@@ -26,6 +28,10 @@ type Listed = {
   inputSchema: { properties?: Record<string, { enum?: unknown[] }> };
   _meta?: { mint?: Record<string, unknown> };
 };
+
+// Brief dates are read in the user's zone (MCP_USER_TZ): pin it so the
+// fixtures' UTC instants land on the same calendar day on any machine.
+process.env.MCP_USER_TZ = 'America/New_York';
 
 const signedInPage =
   `<html><head><title>MyAtriumHealth - Home</title></head><body>` +
@@ -136,11 +142,6 @@ async function brief(name: string, args: Record<string, unknown> = {}): Promise<
   return env.data as string[];
 }
 
-const DOMAINS = ['school', 'home', 'work', 'family', 'health', 'money', 'travel', 'food'];
-const INTENTS = ['whats-new', 'whats-due', 'whats-on', 'lookup', 'turn-on-off', 'send', 'change', 'other'];
-const KEYS = ['domain', 'intent', 'canonical', 'subject', 'when', 'aliases'];
-const CANONICAL_INTENTS = ['whats-new', 'whats-due', 'whats-on'];
-
 /** The intent every tool declares — this table is the assertion. */
 const EXPECTED_INTENT: Record<string, string> = {
   mah_auth_status: 'lookup',
@@ -176,59 +177,34 @@ const EXPECTED_INTENT: Record<string, string> = {
 
 const CANONICAL = ['mah_list_billing_accounts', 'mah_list_messages', 'mah_list_upcoming_visits'];
 
+/** {@link EXPECTED_INTENT} grouped the way `mintHintReport().byIntent` reports it. */
+function byIntent(table: Record<string, string>): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const [name, intent] of Object.entries(table)) (out[intent] ??= []).push(name);
+  for (const names of Object.values(out)) names.sort();
+  return out;
+}
+
+const sortedValues = (r: Record<string, string[]>) =>
+  Object.fromEntries(Object.entries(r).map(([k, v]) => [k, [...v].sort()]));
+
 describe('_meta.mint on tools/list', () => {
-  it('hints every served tool except the mcp-utils healthcheck, so a new tool cannot skip the decision', async () => {
-    const tools = await served();
-    expect(tools.filter((t) => !t._meta?.mint).map((t) => t.name)).toEqual(['mah_healthcheck']);
-    expect(tools.filter((t) => t._meta?.mint).map((t) => t.name).sort()).toEqual(Object.keys(EXPECTED_INTENT).sort());
+  // The host contract (shape, vocabulary, one domain, unprefixed aliases, at
+  // most one read-only canonical tool per read intent, a hint on every tool but
+  // mah_healthcheck) is the @chrischall/mcp-utils/test kit's; the tables above
+  // are this server's decisions.
+  it('meets the context-groups contract, in the health group', async () => {
+    expectMintHintContract(await served(), { prefix: 'mah', domain: 'health' });
   });
 
-  it.each(Object.entries(EXPECTED_INTENT))('%s is in the health group with intent %s', async (name, intent) => {
-    const mint = (await served()).find((t) => t.name === name)?._meta?.mint;
-    expect(mint?.domain).toBe('health');
-    expect(mint?.intent).toBe(intent);
+  it('declares the intent table, so a new tool cannot skip the decision', async () => {
+    const report = mintHintReport(await served(), { prefix: 'mah', domain: 'health' });
+    expect(sortedValues(report.byIntent)).toEqual(byIntent(EXPECTED_INTENT));
   });
 
-  it('every hint is shaped per the host contract', async () => {
-    for (const t of await served()) {
-      const mint = t._meta?.mint;
-      if (!mint) continue;
-      const props = t.inputSchema.properties ?? {};
-      expect(Object.keys(mint).filter((k) => !KEYS.includes(k)), t.name).toEqual([]);
-      expect(DOMAINS, t.name).toContain(mint.domain);
-      expect(INTENTS, t.name).toContain(mint.intent);
-      if ('canonical' in mint) expect(mint.canonical, t.name).toBe(true);
-      if ('subject' in mint) expect(props, t.name).toHaveProperty(mint.subject as string);
-      if ('when' in mint) {
-        const when = mint.when as Record<string, string>;
-        expect(Object.keys(when).sort(), t.name).toEqual(['end', 'start']);
-        expect(props, t.name).toHaveProperty(when.start!);
-        expect(props, t.name).toHaveProperty(when.end!);
-      }
-      if ('aliases' in mint) {
-        const aliases = mint.aliases as string[];
-        expect(aliases.length, t.name).toBeGreaterThan(0);
-        expect(aliases.length, t.name).toBeLessThanOrEqual(8);
-        for (const a of aliases) {
-          expect(a.length, t.name).toBeLessThanOrEqual(40);
-          expect(a, t.name).toBe(a.toLowerCase());
-          expect(a, t.name).not.toMatch(/^mah_/);
-        }
-      }
-    }
-  });
-
-  it('marks canonical only read-only what’s-new/due/on reads, at most one per intent', async () => {
-    const tools = await served();
-    const canonical = tools.filter((t) => t._meta?.mint?.canonical === true);
-    expect(canonical.map((t) => t.name).sort()).toEqual(CANONICAL);
-    for (const t of canonical) {
-      expect(t.annotations?.readOnlyHint, t.name).toBe(true);
-      expect(CANONICAL_INTENTS, t.name).toContain(t._meta?.mint?.intent);
-    }
-    for (const intent of CANONICAL_INTENTS) {
-      expect(canonical.filter((t) => t._meta?.mint?.intent === intent).length, intent).toBeLessThanOrEqual(1);
-    }
+  it('marks exactly the expected canonical reads', async () => {
+    const report = mintHintReport(await served(), { prefix: 'mah', domain: 'health' });
+    expect([...report.canonical].sort()).toEqual(CANONICAL);
   });
 
   it('declares no subject: the reads serve the session’s active patient, which is not a per-call argument', async () => {
@@ -242,7 +218,7 @@ describe('_meta.mint on tools/list', () => {
   });
 });
 
-const BRIEF_LINE = /^.+ — (\d{4}-\d{2}-\d{2}\S*|no date) — .+$/;
+const BRIEF_LINE = /^.+ — (\d{4}-\d{2}-\d{2}|no date) — .+$/;
 
 function expectBrief(lines: string[]) {
   for (const l of lines) {
@@ -252,13 +228,13 @@ function expectBrief(lines: string[]) {
 }
 
 describe('brief view on the canonical reads', () => {
-  it('mah_list_messages answers one line per conversation, dated by its latest message', async () => {
+  it('mah_list_messages answers one line per conversation, dated by its latest message in the user\'s zone', async () => {
     const lines = await brief('mah_list_messages');
     expect(lines.shift()).toBe('-- patient: Pat');
     expect(lines).toHaveLength(3);
     expectBrief(lines);
-    expect(lines[0]).toBe('Your refill request — 2026-11-02T09:30:00Z — unread');
-    expect(lines[1]).toMatch(/^A very long subject line x+… — 2026-10-20T08:00:00Z — read$/);
+    expect(lines[0]).toBe('Your refill request — 2026-11-02 — unread');
+    expect(lines[1]).toMatch(/^A very long subject line x+… — 2026-10-20 — read$/);
     expect(lines[2]).toBe('(no subject) — no date — read');
   });
 
@@ -266,7 +242,7 @@ describe('brief view on the canonical reads', () => {
     const lines = await brief('mah_list_upcoming_visits');
     expect(lines.shift()).toBe('-- patient: Pat');
     expect(lines).toEqual([
-      'Lab Visit — 2026-11-04T08:00:00 — in progress',
+      'Lab Visit — 2026-11-04 — in progress',
       'Office Visit — 2026-11-06 — upcoming',
       'Appointment — no date — upcoming',
     ]);
@@ -292,8 +268,8 @@ describe('brief view on the canonical reads', () => {
 
 describe('brief helpers', () => {
   it('leads every brief answer with the patient the read ran as, as a note line', async () => {
-    const { briefResult } = await import('../src/brief.js');
-    const data = (r: { content: { text: string }[] }) => (JSON.parse(r.content[0]!.text) as { data: string[] }).data;
+    const { patientBriefResult: briefResult } = await import('../src/brief.js');
+    const data = (r: CallToolResult) => (JSON.parse(textOf(r)) as { data: string[] }).data;
     // A proxy read (a child's chart) names that patient, so the lines are not
     // mistaken for the account holder's.
     expect(data(briefResult('Sam', ['Physical — no date — upcoming'], 'Visit types are written by the health system.'))).toEqual([
@@ -306,42 +282,40 @@ describe('brief helpers', () => {
   });
 
   it('answers an empty read with the -- none note, after the patient note', async () => {
-    const { briefResult } = await import('../src/brief.js');
+    const { patientBriefResult: briefResult } = await import('../src/brief.js');
     const r = briefResult('Sam', [], 'Message subjects are written by clinic staff.');
-    const env = JSON.parse(r.content[0]!.text) as { note: string; data: string[] };
+    const env = JSON.parse(textOf(r)) as { note: string; data: string[] };
     expect(env.data).toEqual(['-- patient: Sam', '-- none']);
     expect(env.note).toMatch(/^Message subjects are written by clinic staff\. /);
   });
 
   it('escapes a title that would read as a note, or as an escape', async () => {
-    const { briefLine } = await import('../src/brief.js');
-    expect(briefLine('-- none', 'no date', 'read')).toBe('\\-- none — no date — read');
-    expect(briefLine('\\already', 'no date', 'read')).toBe('\\\\already — no date — read');
-    expect(briefLine('--not a note', 'no date', 'read')).toBe('--not a note — no date — read');
+    const line = (title: string) => briefLine({ title, date: NO_DATE, status: 'read' });
+    expect(line('-- none')).toBe('\\-- none — no date — read');
+    expect(line('\\already')).toBe('\\\\already — no date — read');
+    expect(line('--not a note')).toBe('--not a note — no date — read');
   });
 
   it('cuts a line to 120 characters as a whole, title first', async () => {
-    const { briefLine } = await import('../src/brief.js');
-    const long = briefLine(`Statement ${'x'.repeat(200)}`, '2026-11-04', `${'9'.repeat(150)} due`);
+    const long = briefLine({ title: `Statement ${'x'.repeat(200)}`, date: '2026-11-04', status: `${'9'.repeat(150)} due` });
     expect(long.length).toBeLessThanOrEqual(120);
     expect(long.startsWith('Statement ')).toBe(true);
     expect(long).toContain(' — 2026-11-04 — ');
     // A short title keeps its whole text when only the status is long.
-    const st = briefLine('Guarantor', 'no date', 's'.repeat(300));
+    const st = briefLine({ title: 'Guarantor', date: NO_DATE, status: 's'.repeat(300) });
     expect(st.length).toBeLessThanOrEqual(120);
     expect(st.startsWith('Guarantor — no date — ')).toBe(true);
     // The title alone is cut when it is what overflows.
-    const t = briefLine('t'.repeat(300), 'no date', 'read');
+    const t = briefLine({ title: 't'.repeat(300), date: NO_DATE, status: 'read' });
     expect(t.length).toBe(120);
     expect(t.endsWith('… — no date — read')).toBe(true);
   });
 
   it('dates only what reads as a date', async () => {
-    const { isoDate } = await import('../src/brief.js');
-    expect(isoDate('Amount due')).toBe('no date');
-    expect(isoDate(undefined)).toBe('no date');
-    expect(isoDate('Due 1/5/2027')).toBe('2027-01-05');
-    expect(isoDate('2026-11-04')).toBe('2026-11-04');
+    expect(briefDate('Amount due')).toBe('no date');
+    expect(briefDate(undefined)).toBe('no date');
+    expect(briefDate('Due 1/5/2027')).toBe('2027-01-05');
+    expect(briefDate('2026-11-04')).toBe('2026-11-04');
   });
 
   it('a balance with no amount still reads as due, and a missing payload lists nothing', async () => {

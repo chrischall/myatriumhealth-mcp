@@ -1,9 +1,9 @@
 import { z } from 'zod';
 import { healthMeta } from './hints.js';
-import { minifiedResult, toolAnnotations } from '@chrischall/mcp-utils';
+import { isBriefView, minifiedResult, toolAnnotations } from '@chrischall/mcp-utils';
 import type { McpServer } from '@modelcontextprotocol/server';
 import { viewResponse } from '../view.js';
-import { briefBillingAccounts, briefResult, briefViewArg, isBrief } from '../brief.js';
+import { briefBillingAccounts, briefViewArg, patientBriefResult } from '../brief.js';
 import type { MyAtriumHealthClient } from '../client.js';
 import type { PatientContext } from '../patient-context.js';
 import { parseBillingAccounts } from '../parse.js';
@@ -48,8 +48,8 @@ export function registerBillingTools(
         }
         return accounts;
       });
-      if (isBrief(view)) {
-        return briefResult(
+      if (isBriefView(view)) {
+        return patientBriefResult(
           served.patient,
           briefBillingAccounts(served.data),
           'Billing account names are written by the health system.',

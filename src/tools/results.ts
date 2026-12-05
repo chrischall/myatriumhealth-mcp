@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { healthMeta } from './hints.js';
 import {
+  messageOf,
   toolAnnotations,
   UNTRUSTED_CONTENT_RULE,
   UNTRUSTED_DESCRIPTION_SUFFIX,
@@ -45,7 +46,7 @@ async function optional<T>(read: () => Promise<T>): Promise<{ ok: T } | { error:
     return { ok: await read() };
   } catch (e) {
     if ((e as Error).name === 'NotAcceptedError' || (e as Error).name === 'MfaRequiredError') throw e;
-    return { error: (e as Error).message };
+    return { error: messageOf(e) };
   }
 }
 

@@ -1,12 +1,12 @@
 import { z } from 'zod';
 import { healthMeta } from './hints.js';
-import { minifiedResult, toolAnnotations } from '@chrischall/mcp-utils';
+import { isBriefView, minifiedResult, toolAnnotations } from '@chrischall/mcp-utils';
 import type { McpServer } from '@modelcontextprotocol/server';
 import type { MyAtriumHealthClient } from '../client.js';
 import type { PatientContext } from '../patient-context.js';
 import { project, tidy } from './_project.js';
 import { isCompact, viewArg, viewResponse } from '../view.js';
-import { briefConversations, briefResult, briefViewArg, isBrief } from '../brief.js';
+import { briefConversations, briefViewArg, patientBriefResult } from '../brief.js';
 import { omitBodies } from '../conversation.js';
 
 export function registerAccountTools(
@@ -69,13 +69,13 @@ export function registerAccountTools(
       }),
       inputSchema: z.object({
         folder: z.number().int().default(1).describe('Folder tag, from mah_list_message_folders.'),
-        view: briefViewArg('<subject> — <latest message ISO instant or "no date"> — <unread|read>'),
+        view: briefViewArg('<subject> — <latest message ISO date or "no date"> — <unread|read>'),
       }),
     },
     async ({ folder, view }) => {
-      if (isBrief(view)) {
+      if (isBriefView(view)) {
         const served = await patients.readAs(client, () => client.listConversations(folder));
-        return briefResult(
+        return patientBriefResult(
           served.patient,
           briefConversations(served.data),
           'Message subjects are written by clinic staff and automated senders.',

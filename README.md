@@ -102,11 +102,11 @@ Both are documented, with live-captured shapes, in
 }
 ```
 
-Bridge mode needs **ContextMint Bridge**, installed from its
-[releases page](https://github.com/nullnet-app/contextmint-bridge/releases) — in Chrome,
-unzip the `chrome` zip and add it via `chrome://extensions` → Developer mode → Load
-unpacked. Use Chrome for now: the Safari build will ship inside the ContextMint app,
-which has no public download yet.
+Bridge mode needs the **ContextMint Bridge** browser extension (Chrome, or the
+ContextMint Bridge app for Safari). Until its Chrome Web Store and App Store listings are
+public, install a build from its
+[releases page](https://github.com/nullnet-app/contextmint-bridge/releases); the bridge
+repo's README has the sideload steps.
 
 ContextMint Bridge is the fetchproxy browser extension under its new name, from the
 same maintainer — fetchproxy's own [README](https://github.com/chrischall/fetchproxy#extension)
@@ -116,7 +116,8 @@ yourself, or check a release zip against the `.sha256` file published beside it
 (`shasum -a 256 -c contextmint-bridge-chrome-<version>.zip.sha256`).
 
 Then sign in to `my.atriumhealth.org` in your browser and call `mah_healthcheck`. The
-first call prints a pair code — approve it once in the ContextMint Bridge popup.
+first call prints an 8-digit pair code (`XXXX-XXXX`) — approve it once in the ContextMint
+Bridge popup.
 
 | Env | Default | Purpose |
 |---|---|---|
@@ -198,7 +199,7 @@ note }` rather than an empty list — key names only, never the raw health recor
 `view: 'full'` to see the portal's payload.
 
 Three readers also take `view: 'brief'` — one line per item, `title — <ISO date | no
-date> — <status>`, at most 120 characters, after a leading `-- patient: <label>` note
+date> — <status>` (dates in your time zone, `MCP_USER_TZ`), at most 120 characters, after a leading `-- patient: <label>` note
 line naming whose chart was read (a line starting with `-- ` is a note, not an item) — for hosts that group MCPs by context
 (each tool carries `_meta.mint` hints; this server is in the `health` group):
 `mah_list_messages` (what's new), `mah_list_upcoming_visits` (what's on) and

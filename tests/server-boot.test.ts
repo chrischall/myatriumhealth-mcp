@@ -1,38 +1,53 @@
 import { describe, it, expect, beforeAll } from 'vitest';
-import { execSync, spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, copyFileSync, rmSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, copyFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { connect } from 'node:net';
+import { defineServerBootSuite, ensureBuilt, stdioHandshake } from '@chrischall/mcp-utils/test';
 
 // End-to-end boot guard. Unit tests mock the transport, so they cannot catch
 // the two failures that actually ship broken: an eager top-level import of an
 // esbuild-externalized dep (which throws ERR_MODULE_NOT_FOUND the moment a host
 // spawns the bundle, before it answers `initialize`), and a `bin` pointing at a
-// path the build never emits. This spawns the REAL built artifact and runs the
+// path the build never emits. These spawn the REAL built artifact and run the
 // handshake an MCP host runs at install time.
 //
 // package.json `bin` is dist/bundle.js — the build is `tsc --noEmit` plus
-// esbuild, so there is no separate tsc-emitted entrypoint to test.
+// the bundle, so there is no separate tsc-emitted entrypoint to test.
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const BUNDLE = join(ROOT, 'dist', 'bundle.js');
 
+// Keep every boot off the shared fleet concentrator port (37149) so it can
+// never disturb — or be disturbed by — a real bridge running on this machine.
+const TEST_PORT_ENV = { MAH_WS_PORT: '39731' };
+
+// The fleet suite: the bin (== the bundle here) boots beside node_modules, and
+// the bundle alone in a bare directory boots WITHOUT them, with no credentials.
+defineServerBootSuite({
+  root: ROOT,
+  bin: 'dist/bundle.js',
+  minTools: 5,
+  mustInclude: ['mah_healthcheck', 'mah_list_medications'],
+  blankEnv: ['MAH_USERNAME', 'MAH_PASSWORD'],
+  env: TEST_PORT_ENV,
+});
+
 beforeAll(() => {
-  if (!existsSync(BUNDLE)) {
-    execSync('npm run build', { cwd: ROOT, stdio: 'ignore' });
-  }
+  ensureBuilt(ROOT, { artifacts: ['dist/bundle.js'] });
 }, 120_000);
 
 /**
  * Spawn the stdio server, run initialize + tools/list, resolve the tool names.
  *
- * `whileRunning` is awaited after the tool list lands and BEFORE the child is
- * killed, which is the only window in which a test can observe what the live
- * process is holding — a port checked after the kill has already been released.
- * It is handed an accessor for the child's stderr so far, which is how a test
- * pins WHICH mode the child booted in now that both modes list the same tools.
+ * Kept (rather than the kit's `stdioHandshake`) for the one test that must
+ * look at the LIVE process: `whileRunning` is awaited after the tool list
+ * lands and BEFORE the child is killed, the only window in which a test can
+ * observe what it is holding — a port checked after the kill has already been
+ * released. It is handed an accessor for the child's stderr so far, which is
+ * how the test pins WHICH mode the child booted in.
  */
 function listToolsViaStdio(
   entry: string,
@@ -44,14 +59,7 @@ function listToolsViaStdio(
     let settled = false;
     const child = spawn('node', [entry], {
       cwd,
-      env: {
-        ...process.env,
-        // Keep the boot test off the shared fleet concentrator port (37149) so
-        // it can never disturb — or be disturbed by — a real bridge running on
-        // this machine.
-        MAH_WS_PORT: '39731',
-        ...extraEnv,
-      },
+      env: { ...process.env, ...TEST_PORT_ENV, ...extraEnv },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     let out = '';
@@ -118,37 +126,19 @@ function listToolsViaStdio(
 // hardcoded count breaks the moment another PR adds a tool.
 const MIN_TOOLS = 5;
 
-describe('server boot (built artifact)', () => {
-  it('boots WITHOUT node_modules and lists its tools', async () => {
-    // A fresh dir holding only the bundle — the .mcpb runtime, where an eager
-    // import of an externalized dep would fail to resolve.
-    const dir = mkdtempSync(join(tmpdir(), 'mah-mcpb-'));
-    try {
-      copyFileSync(BUNDLE, join(dir, 'bundle.js'));
-      const tools = await listToolsViaStdio(join(dir, 'bundle.js'), dir);
-      expect(tools.length).toBeGreaterThanOrEqual(MIN_TOOLS);
-      expect(tools).toContain('mah_healthcheck');
-      expect(tools).toContain('mah_list_medications');
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  }, 30_000);
-
-  it('boots with no credentials configured', async () => {
-    // Angi needs none — every tool reads public pages — so the server must come
-    // up cleanly in a bare environment rather than demanding configuration.
-    const tools = await listToolsViaStdio(BUNDLE, ROOT);
-    expect(tools.length).toBeGreaterThanOrEqual(MIN_TOOLS);
-  }, 30_000);
-
-  // index.ts now branches on credentials. Bridge-less mode must boot WITHOUT
-  // binding the concentrator port at all, and must expose the sign-in tools —
-  // a host that spawns it with credentials set should see the MFA flow.
+// index.ts branches on credentials. Bridge-less mode must boot WITHOUT binding
+// the concentrator port at all, and must expose the sign-in tools — a host that
+// spawns it with credentials set should see the MFA flow.
+describe('server boot (credential mode)', () => {
   it('boots bridge-less when credentials are configured, and offers sign-in tools', async () => {
-    const tools = await listToolsViaStdio(BUNDLE, ROOT, {
-      MAH_USERNAME: 'boot-test-user',
-      MAH_PASSWORD: 'boot-test-pass',
-      MAH_DEVICE_FILE: join(tmpdir(), `mah-boot-${Date.now()}.json`),
+    const { names: tools } = await stdioHandshake(BUNDLE, {
+      cwd: ROOT,
+      env: {
+        ...TEST_PORT_ENV,
+        MAH_USERNAME: 'boot-test-user',
+        MAH_PASSWORD: 'boot-test-pass',
+        MAH_DEVICE_FILE: join(tmpdir(), `mah-boot-${Date.now()}.json`),
+      },
     });
     expect(tools).toContain('mah_sign_in');
     expect(tools).toContain('mah_send_verification_code');
@@ -230,13 +220,18 @@ async function toolsForMode(extra: Record<string, string>): Promise<string[]> {
   const dir = mkdtempSync(join(tmpdir(), 'mah-mode-'));
   try {
     copyFileSync(BUNDLE, join(dir, 'bundle.js'));
-    return await listToolsViaStdio(join(dir, 'bundle.js'), dir, {
-      MAH_DOTENV: join(dir, 'absent.env'),
-      MAH_DEVICE_FILE: join(dir, 'device.json'),
-      MAH_USERNAME: '',
-      MAH_PASSWORD: '',
-      ...extra,
+    const { names } = await stdioHandshake(join(dir, 'bundle.js'), {
+      cwd: dir,
+      env: {
+        ...TEST_PORT_ENV,
+        MAH_DOTENV: join(dir, 'absent.env'),
+        MAH_DEVICE_FILE: join(dir, 'device.json'),
+        MAH_USERNAME: '',
+        MAH_PASSWORD: '',
+        ...extra,
+      },
     });
+    return names;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

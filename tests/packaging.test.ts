@@ -1,60 +1,54 @@
 import { describe, expect, it } from 'vitest';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  checkManifestRoster,
+  checkManifestSchema,
+  checkPackaging,
+  checkReleaseFiles,
+  listBundleTools,
+} from '@chrischall/mcp-utils/test';
 
-const read = (p: string) =>
-  JSON.parse(readFileSync(fileURLToPath(new URL(`../${p}`, import.meta.url)), 'utf8'));
-const pkg = read('package.json') as {
-  name: string;
-  files: string[];
-  repository?: { url?: string };
-  publishConfig?: { access?: string };
-};
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const read = (p: string) => JSON.parse(readFileSync(join(ROOT, p), 'utf8')) as Record<string, unknown>;
 
+// The publish-time invariants that only fail once a tag exists — provenance's
+// repository.url, public scoped publish, `files` (an npm-sourced mcp-host
+// registration reads the TARBALL, so a mint.yaml or skills dir outside it is
+// silently absent), the plugin's `mcpServers`, `.mcp.json`'s npx launch, the
+// server.json 100-char description and schema, and the mcpb manifest schema —
+// are the @chrischall/mcp-utils/test kit's checks.
 describe('packaging', () => {
-  // `npm publish --provenance` validates the sigstore bundle against
-  // repository.url and rejects the whole publish with E422 when it is missing.
-  // That fires AFTER release-please has tagged and cut the GitHub Release, so
-  // the release looks green while npm never moves — and re-running cannot fix
-  // it, because the tag's tree still lacks the field.
-  it('declares repository.url for provenance', () => {
-    expect(pkg.repository?.url).toBe(
-      'git+https://github.com/chrischall/myatriumhealth-mcp.git',
-    );
+  it('passes the fleet packaging checks', () => {
+    expect(checkPackaging({ root: ROOT, requireFiles: ['server.json', '.claude-plugin'] })).toEqual([]);
   });
 
-  it('publishes the scoped name publicly', () => {
-    expect(pkg.name).toBe('@chrischall/myatriumhealth-mcp');
-    expect(pkg.publishConfig?.access).toBe('public');
+  it('keeps every version-bearing file registered with release-please and in step', () => {
+    expect(checkReleaseFiles({ root: ROOT, versionFiles: ['src/version.ts'] })).toEqual([]);
   });
 
-  // An npm-sourced mcp-host registration reads the published TARBALL, so a
-  // mint.yaml outside `files` is simply absent and the register wizard comes up
-  // empty with no error. Same silent-omission class for `skills`.
-  it.each(['dist', 'skills', 'mint.yaml', 'server.json', '.claude-plugin'])(
-    'ships %s',
-    (entry) => {
-      expect(pkg.files).toContain(entry);
-    },
-  );
-
-  it('server.json description fits the MCP registry limit', () => {
-    expect((read('server.json') as { description: string }).description.length).toBeLessThanOrEqual(100);
-  });
+  it('lists exactly the served tools in manifest.json and the README', async () => {
+    const tools = await listBundleTools({ root: ROOT, env: { MAH_WS_PORT: '39734' }, blankEnv: ['MAH_USERNAME', 'MAH_PASSWORD'] });
+    expect(checkManifestRoster({ root: ROOT, registered: tools, readme: true, prefix: 'mah' })).toEqual([]);
+  }, 60_000);
 
   it('points the plugin at the skills directory', () => {
-    expect((read('.claude-plugin/plugin.json') as { skills?: string }).skills).toBe('./skills/');
+    expect(read('.claude-plugin/plugin.json').skills).toBe('./skills/');
+  });
+});
+
+describe('manifest.json is packable by mcpb', () => {
+  // The mcpb manifest schema sets `additionalProperties: false`, so ONE stray
+  // top-level key makes `mcpb pack` fail outright — and that failure is close
+  // to invisible in CI. This repo shipped v0.1.0 with no .mcpb attached for
+  // exactly that reason (a top-level `runtimes`).
+  it('passes the fleet manifest schema checks', () => {
+    expect(checkManifestSchema(read('manifest.json'))).toEqual([]);
   });
 
-  // Claude Code reads the plugin's MCP config from `mcpServers`; an `mcp` key is
-  // an unknown field it ignores. It only looked fine here because ./.mcp.json
-  // is the default — copies that pointed `mcp` at another path broke installs.
-  it('declares the plugin MCP config under mcpServers', () => {
-    const plugin = read('.claude-plugin/plugin.json') as Record<string, unknown>;
-    expect(plugin).not.toHaveProperty('mcp');
-    expect(plugin.mcpServers).toBe('./.mcp.json');
-    expect(
-      existsSync(fileURLToPath(new URL(`../${plugin.mcpServers as string}`, import.meta.url))),
-    ).toBe(true);
+  it('keeps the node floor on an LTS so LTS users can install', () => {
+    const node = (read('manifest.json').compatibility as { runtimes: { node: string } }).runtimes.node;
+    expect(Number(node.replace(/^\D*/, '').split('.')[0])).toBeLessThanOrEqual(22);
   });
 });

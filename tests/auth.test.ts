@@ -9,8 +9,11 @@ const TOKEN = 'a'.repeat(172);
 const loginPage = `<html><head><title>MyAtriumHealth - Login Page</title></head>
   <input name="__RequestVerificationToken" value="${TOKEN}" /></html>`;
 
+/** What a scripted reply may set; anything left out takes a 200 with an empty body. */
+type ScriptedReply = { status?: number; headers?: Record<string, string>; body?: string };
+
 /** Minimal fetch double: records calls, replies from a scripted table. */
-function harness(script: (url: string, init?: RequestInit) => Partial<Response> & { body?: string }) {
+function harness(script: (url: string, init?: RequestInit) => ScriptedReply) {
   const calls: { url: string; method: string; body: string; headers: Record<string, string> }[] = [];
   const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
@@ -19,7 +22,7 @@ function harness(script: (url: string, init?: RequestInit) => Partial<Response> 
     const r = script(url, init);
     return {
       status: r.status ?? 200,
-      headers: new Headers(r.headers as HeadersInit ?? {}),
+      headers: new Headers(r.headers ?? {}),
       text: async () => r.body ?? '',
       url,
     } as unknown as Response;
@@ -524,7 +527,7 @@ describe('a raised challenge survives a restart', () => {
     // in memory, a hosted child that idles out between send and verify takes the
     // session with it and the user's code fails for no visible reason.
     const store = memoryStore();
-    const { fetchImpl } = harness((url) => {
+    const { fetchImpl } = harness((url): ScriptedReply => {
       if (url.includes('Authentication/Login') && !url.includes('DoLogin')) return { body: loginPage };
       if (url.includes('DoLogin')) {
         return { status: 302, headers: { location: '/myatriumhealth/Home', 'set-cookie': 'SESS=mid; Path=/' } };

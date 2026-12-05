@@ -19,9 +19,9 @@
 // this portal will not redeem it, and including it breaks the challenge.
 
 import {
-  detectEdgeBlock,
-  EdgeBlockedError,
+  assertNotEdgeBlocked,
   McpToolError,
+  setCookiesOf,
   truncateErrorMessage,
 } from '@chrischall/mcp-utils';
 
@@ -248,9 +248,7 @@ export class MyAtriumHealthAuth {
   private jarDirty = false;
 
   private absorb(res: Response): void {
-    const setCookies =
-      (res.headers as unknown as { getSetCookie?: () => string[] }).getSetCookie?.() ?? [];
-    for (const sc of setCookies) {
+    for (const sc of setCookiesOf(res.headers)) {
       const [pair] = sc.split(';');
       const i = pair?.indexOf('=') ?? -1;
       if (pair !== undefined && i > 0) {
@@ -308,14 +306,14 @@ export class MyAtriumHealthAuth {
     // Raise it before the jar absorbs anything, so the stored session is left
     // exactly as it was and nothing latches the credentials as rejected.
     if (res.status >= 400) {
-      const block = detectEdgeBlock({ body, headers: res.headers, status: res.status });
-      if (block !== null) {
-        throw new EdgeBlockedError(res.status, block.vendor, {
+      assertNotEdgeBlocked(
+        { body, headers: res.headers, status: res.status },
+        {
           service: 'MyAtriumHealth',
           method: (init.method ?? 'GET').toUpperCase(),
           path: `/${path.replace(/^\/+/, '').split('?')[0]}`,
-        });
-      }
+        },
+      );
     }
     this.absorb(res);
   }
