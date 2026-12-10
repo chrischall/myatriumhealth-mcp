@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.7.1](https://github.com/chrischall/myatriumhealth-mcp/compare/v1.7.0...v1.7.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* adopt mcp-utils 3.13 shared kit (brief view, mint hints, bridge port) ([#165](https://github.com/chrischall/myatriumhealth-mcp/issues/165)) ([3e62ef6](https://github.com/chrischall/myatriumhealth-mcp/commit/3e62ef6642e461aa9a3019ec39f8a656b38d44ea))
+* **deps:** bump the production-dependencies group with 3 updates ([#166](https://github.com/chrischall/myatriumhealth-mcp/issues/166)) ([745d294](https://github.com/chrischall/myatriumhealth-mcp/commit/745d2941b7415332c4f3f681b89e5bf85b770579))
+* **deps:** bump unpdf from 2.2.2 to 2.2.3 in the production-dependencies group ([#164](https://github.com/chrischall/myatriumhealth-mcp/issues/164)) ([ac778a9](https://github.com/chrischall/myatriumhealth-mcp/commit/ac778a95ba56806ba95f8e5fb910a6cf651ff6ca))
+* **results:** return lab component values as plain text, not Epic HTML ([#157](https://github.com/chrischall/myatriumhealth-mcp/issues/157)) ([db30f0d](https://github.com/chrischall/myatriumhealth-mcp/commit/db30f0d49cbe0c5099fd558fbaf3bfb8a6bd1193))
+
 ## [1.7.0](https://github.com/chrischall/myatriumhealth-mcp/compare/v1.6.0...v1.7.0) (2026-11-27)
 
 
