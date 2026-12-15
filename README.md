@@ -332,6 +332,8 @@ It replies **as whichever patient is active**.
   patient and sending, nothing is sent: a fresh sign-in serves the account holder, and
   the reply would go out as them. If the portal's answer to the send cannot be read, the
   result says the reply *may* have been sent — check the thread before trying again.
+- If you cancel the call before the reply is sent, nothing goes out, and the compose id and
+  any uploaded files are removed. Once it has been sent, it cannot be called back.
 - On success it returns the new message's `wmgId` and `deliveryInstantISO`, found by
   reading the thread back (the send itself returns only the thread id).
 
@@ -353,9 +355,9 @@ question types (General Medical Question, Test Results Question, …).
   `confirmToken` bound to the patient, recipient, question type, subject and body.
   `MAH_READ_ONLY=true` refuses it.
 - The portal keeps a draft while composing. A failure before the send deletes the draft,
-  so no stray "Continue message…" is left behind. If the portal's answer to the send
-  cannot be read, the result says the message *may* have been sent — check Message
-  Center before trying again.
+  so no stray "Continue message…" is left behind. Cancelling the call before the send
+  does the same. If the portal's answer to the send cannot be read, the result says the
+  message *may* have been sent — check Message Center before trying again.
 
 ## Development
 

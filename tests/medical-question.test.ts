@@ -1,4 +1,6 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+import { currentCallSignal } from '@chrischall/mcp-utils';
+import { createTestHarness } from '@chrischall/mcp-utils/test';
 import { MyAtriumHealthClient } from '../src/client.js';
 import type { FetchInit, FetchResult, MahTransport } from '../src/transport.js';
 import { PatientContext } from '../src/patient-context.js';
@@ -58,7 +60,7 @@ const composeSettings = {
 interface Portal {
   calls: FetchInit[];
   transport: MahTransport;
-  on: Record<string, () => void>;
+  on: Record<string, () => void | Promise<void>>;
 }
 
 function portal(opts: {
@@ -76,7 +78,7 @@ function portal(opts: {
     fetch: async (init) => {
       p.calls.push(init);
       const path = init.path.split('?')[0] as string;
-      Object.entries(p.on).find(([k]) => path.endsWith(k))?.[1]();
+      await Object.entries(p.on).find(([k]) => path.endsWith(k))?.[1]();
       if (!path.startsWith('api/')) return { status: 200, body: signedInPage };
       if (path.endsWith('health-summary/FetchHealthSummary')) {
         return json({ patientFirstName: 'Alex', header: { patientAge: 45 } });
@@ -349,5 +351,60 @@ describe('mah_send_medical_question — the read-only gate', () => {
     const a = tools(portal()).sendDef.annotations!;
     expect(a.readOnlyHint).toBe(false);
     expect(a.destructiveHint).toBe(true);
+  });
+});
+
+// The SDK runs a cancelled call to completion and only drops its reply, so the
+// send itself has to notice (mcp-utils#468). Driven through a real client, so
+// this also covers the signal reaching the handler.
+describe('mah_send_medical_question — a cancelled call', () => {
+  /** Previews, then confirms with a call the client cancels while `endpoint` is in flight. */
+  async function cancelDuring(p: Portal, endpoint: string | undefined): Promise<void> {
+    const client = new MyAtriumHealthClient({ transport: p.transport });
+    const h = await createTestHarness((server) =>
+      registerMessageTools(server, client, new PatientContext(), { readOnly: false, attachmentsSupported: true }),
+    );
+    try {
+      const args = good;
+      const preview = await h.callTool('mah_send_medical_question', args);
+      const { confirmToken } = JSON.parse((preview.content[0] as { text: string }).text) as { confirmToken: string };
+      expect(confirmToken).toEqual(expect.any(String));
+      p.calls.length = 0;
+      const controller = new AbortController();
+      if (endpoint !== undefined) {
+        p.on[endpoint] = async () => {
+          delete p.on[endpoint];
+          controller.abort(new Error('caller went away'));
+          await vi.waitFor(() => expect(currentCallSignal()?.aborted).toBe(true));
+        };
+      }
+      const call = h.client.callTool({ name: 'mah_send_medical_question', arguments: { ...args, confirmToken } }, { signal: controller.signal });
+      if (endpoint === undefined) await call;
+      else await expect(call).rejects.toThrow(/caller went away/);
+      // The handler outlives the dropped reply: let it finish.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    } finally {
+      await h.close();
+    }
+  }
+
+  it('sends when the call is not cancelled', async () => {
+    const p = portal();
+    await cancelDuring(p, undefined);
+    expect(endpoints(p)).toContain('medicaladvicerequests/SendMedicalAdviceRequest');
+  });
+
+  it('sends nothing and cleans up when cancelled while the draft is being saved', async () => {
+    const p = portal();
+    await cancelDuring(p, 'SaveMedicalAdviceRequestDraft');
+    expect(endpoints(p)).not.toContain('medicaladvicerequests/SendMedicalAdviceRequest');
+    expect(endpoints(p)).toContain('conversations/RemoveComposeId');
+    expect(endpoints(p)).toContain('medicaladvicerequests/DeleteMedicalAdviceRequestDraft');
+  });
+
+  it('writes nothing at all when cancelled before the first write', async () => {
+    const p = portal();
+    await cancelDuring(p, 'GetComposeSettings');
+    expect(endpoints(p).filter((e) => writes.test(e))).toEqual([]);
   });
 });
