@@ -172,6 +172,60 @@ discards it. Both verified live with a probe file that was deleted, never sent.
 
 Not observed: replies in an external organization's thread, or as a proxy subject.
 
+## Starting a medical question — working
+
+Captured live 2026-12-14 by walking the web app's Send a message → Ask a medical
+question composer up to, **not including**, Send (the draft was then discarded).
+All `POST` JSON, `organizationId: ""` for the local organization.
+
+1. `api/conversations/GetMessageMenuSettings` → `{topicList[{menuItemId, displayName,
+   subtext, type, iconPath, link, value}], organizationId}` — the "What would you like to
+   do?" menu (billing, scheduling, medical question, customer service, …).
+2. `api/conversations/GetDisclaimer` `{organizationId, messageType: 11, PageNonce}` →
+   `{title, text}`. 11 is the medical-advice-request message type.
+3. `api/medicaladvicerequests/GetSubtopics` → `{topicList[{displayName, value}]}`, e.g.
+   General Medical Question `"6"`, Test Results Question `"3"`, Visit Follow-Up Question
+   `"1"`, Referral Request `"5"`.
+4. `api/medicaladvicerequests/GetMedicalAdviceRequestRecipients` → `[{recipientType,
+   pcpTypeDisplayName, displayName, specialty, userId, departmentId, poolId, oocContext,
+   photoUrl, photoBlobFileName, providerId, organizationId}]`. `recipientType` follows the
+   app's enum: PCP 1, CareTeam 2, UpcomingAppointment 3, PastVisit 4, Other 99. The ids were
+   identical across two calls.
+5. `api/medicaladvicerequests/GetConversationsToContinue` `{recipient, topic,
+   organizationId}` → open threads the app offers to continue instead (empty when observed).
+6. `api/medicaladvicerequests/GetViewers` → `{viewers[{wprId, name, isSelf, isShown,
+   isSelected}], showOtherViewersOption, isOtherViewersSelected}`.
+7. `api/conversations/GetComposeId` and `GetComposeSettings`, as for a reply;
+   `maxSubjectLength` is 254.
+8. `api/medicaladvicerequests/SaveMedicalAdviceRequestDraft` (autosave while typing):
+
+       {"recipient":{"displayName","userId","poolId","providerId","departmentId"},
+        "topic":{"title","value"},"conversationId":"",  // the returned id on later saves
+        "organizationId":"","viewers":[{"wprId":"<self>"}],
+        "messageBody":["<one string per line>"],"messageSubject":"<subject>",
+        "documentIds":[],"includeOtherViewers":false,"composeId":"<id>"}
+
+   → `{conversationId, error: 0}`. The draft is server-side: the web app then shows
+   "Continue message…".
+9. Discarding: `api/conversations/RemoveComposeId`, then
+   `api/medicaladvicerequests/DeleteMedicalAdviceRequestDraft` `{conversationId,
+   organizationId}` → `{conversationId, isSuccess}`.
+
+**Send** — read from the shipped bundle `epic.px.client.medical-advice-request.js`, not
+observed: `api/medicaladvicerequests/SendMedicalAdviceRequest` with the same body the
+draft save builds (the composer's one formatter) plus `composeId`, carrying the draft's
+`conversationId`. The app treats any non-empty answer as success and checks nothing
+else. Observed live 2026-12-14 on one real send: the answer is a bare JSON string equal
+to the draft's `conversationId`, which is the new conversation's id. No `PageNonce` on save or send (only
+`LoadMedicalAdviceRequestDraft` sends one).
+
+Also in the bundle, not used here: `GetDefaultData {dcsId, serId, organizationId}`,
+`LoadMedicalAdviceRequestDraft {conversationId, organizationId}`,
+`LogConversationToContinueSelected`.
+
+Not observed: attachments on a new message, proxy subjects,
+external organizations.
+
 ## Insurance (legacy, form-encoded)
 
 `POST Insurance/Coverages/GetCoverages` with the form body `isStandAlone=true`

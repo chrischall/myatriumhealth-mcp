@@ -115,6 +115,14 @@
       "description": "Reply to a Message Center conversation as the active patient, optionally with files (base64 attachments, or blobKeys from mah_upload_slots on a hosted deployment). Irreversible and provider-visible; asks the user to confirm first (a prompt where the client supports one, otherwise a preview and a confirmToken). Refused when MAH_READ_ONLY is set."
     },
     {
+      "name": "mah_list_medical_question_options",
+      "description": "List who the active patient can send a new medical question to, and the question types offered. Sends nothing."
+    },
+    {
+      "name": "mah_send_medical_question",
+      "description": "Start a new Message Center conversation with a provider (Ask a medical question) as the active patient. Irreversible and provider-visible; asks the user to confirm first (a prompt where the client supports one, otherwise a preview and a confirmToken). Refused when MAH_READ_ONLY is set."
+    },
+    {
       "name": "mah_upload_slots",
       "description": "Hosted deployments: signed upload URLs for files to attach to a mah_reply_message reply, so large files (photos, scans) never ride inside a tool call. Sends nothing."
     },
@@ -202,7 +210,7 @@
     "mah_read_only": {
       "type": "string",
       "title": "Read-only (refuse replies)",
-      "description": "true refuses mah_reply_message sends (previews still work) and mah_get_message markRead. The tools stay listed either way. Default false.",
+      "description": "true refuses mah_reply_message and mah_send_medical_question sends (previews still work) and mah_get_message markRead. The tools stay listed either way. Default false.",
       "required": false
     },
     "mah_output_dir": {

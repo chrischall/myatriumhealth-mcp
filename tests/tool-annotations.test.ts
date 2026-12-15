@@ -55,7 +55,7 @@ async function servedTools() {
 
 describe('tool annotations', () => {
   it('covers the full served surface', async () => {
-    expect(await servedTools()).toHaveLength(30);
+    expect(await servedTools()).toHaveLength(32);
   });
 
   // The fleet rules: boolean readOnlyHint and openWorldHint everywhere (every
@@ -75,7 +75,7 @@ describe('tool annotations', () => {
   });
 
   it('pins which writes are destructive', async () => {
-    // mah_reply_message reaches a provider; mah_sign_in spends a login attempt
+    // mah_reply_message and mah_send_medical_question reach a provider; mah_sign_in spends a login attempt
     // against an account that locks; mah_send_verification_code messages the
     // account holder; mah_verify_code spends a single-use code. None has an
     // inverse here. mah_set_active_patient does: calling it again restores the
@@ -89,6 +89,7 @@ describe('tool annotations', () => {
     expect(writes).toEqual([
       ['mah_get_message', false],
       ['mah_reply_message', true],
+      ['mah_send_medical_question', true],
       ['mah_send_verification_code', true],
       ['mah_set_active_patient', false],
       ['mah_sign_in', true],

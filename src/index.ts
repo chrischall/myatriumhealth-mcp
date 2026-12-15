@@ -10,9 +10,10 @@
 //   * otherwise        → the fetchproxy bridge, relaying through the user's
 //     signed-in tab. Holds no credentials at all.
 //
-// Every data tool is read-only except mah_reply_message, which sends a message a
-// provider will see. It asks the user to confirm first (MCP_CONFIRM_MODE), and
-// MAH_READ_ONLY=true refuses it outright. The sign-in tools mutate only the
+// Every data tool is read-only except mah_reply_message and
+// mah_send_medical_question, which send a message a provider will see. Both ask
+// the user to confirm first (MCP_CONFIRM_MODE), and MAH_READ_ONLY=true refuses
+// them outright. The sign-in tools mutate only the
 // local session.
 
 import { loadDotenvSafely, parseBoolEnv, runMcp, readEnvVar, readPortEnv } from '@chrischall/mcp-utils';
