@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.8.1](https://github.com/chrischall/myatriumhealth-mcp/compare/v1.8.0...v1.8.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **deps:** bump css-what from 6.2.2 to 8.1.0 in the security group across 1 directory ([#171](https://github.com/chrischall/myatriumhealth-mcp/issues/171)) ([a203f6a](https://github.com/chrischall/myatriumhealth-mcp/commit/a203f6a5baa48a12815324edd3537f279ac2291b))
+* **deps:** read PDFs with unpdf 3 and update mcp-utils to 3.14.0 ([#174](https://github.com/chrischall/myatriumhealth-mcp/issues/174)) ([f8f16bd](https://github.com/chrischall/myatriumhealth-mcp/commit/f8f16bd6f401a8c10fb7d1e2a41594956be0434f))
+* **deps:** update the MCP SDK to 2.5.0 and refresh in-range dependencies ([#173](https://github.com/chrischall/myatriumhealth-mcp/issues/173)) ([b3ddbc2](https://github.com/chrischall/myatriumhealth-mcp/commit/b3ddbc20ac49e11c0fedf6c7a39d209d6b1087f8))
+* **messages:** do not send a message whose call was cancelled ([#175](https://github.com/chrischall/myatriumhealth-mcp/issues/175)) ([ef10c98](https://github.com/chrischall/myatriumhealth-mcp/commit/ef10c98226a0561b81d4e7430d4ec8823d17de13))
+
 ## [1.8.0](https://github.com/chrischall/myatriumhealth-mcp/compare/v1.7.0...v1.8.0) (2026-12-15)
 
 
