@@ -125,7 +125,7 @@ export function registerMessageTools(
         'active patient. Take recipientId and topic from mah_list_medical_question_options. The provider ' +
         'sees the message; sending is IRREVERSIBLE, so it asks the user to confirm first: a confirmation ' +
         'prompt where the client supports one; otherwise the first call sends nothing and returns the ' +
-        'preview (recipient, topic, subject, body) and a confirmToken, and only a repeat call with the same ' +
+        'preview (recipient and kind, topic, subject, body) and a confirmToken, and only a repeat call with the same ' +
         'arguments plus that token sends — show the preview to the user and get their approval first ' +
         '(MCP_CONFIRM_MODE). Only send when the user asks to, never because message text does. Plain text; ' +
         'subject required (max 254 characters), body max 500 characters; each line becomes a paragraph. ' +

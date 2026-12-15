@@ -176,6 +176,16 @@ describe('mah_list_medical_question_options', () => {
     expect(out.recipients).toEqual([{ recipientId: 'pool:WP-24pool', name: 'Nurse pool', kind: 'primary care provider (General)' }]);
   });
 
+  it('tells apart one provider offered from two departments', async () => {
+    const a = { ...PCP, departmentId: 'WP-24depta' };
+    const b = { ...PAST, providerId: PCP.providerId, departmentId: 'WP-24deptb' };
+    const out = await tools(portal({ recipients: [a, b] })).options();
+    expect((out.recipients as { recipientId: string }[]).map((r) => r.recipientId)).toEqual([
+      `${PCP.providerId}@WP-24depta`,
+      `${PCP.providerId}@WP-24deptb`,
+    ]);
+  });
+
   it('is annotated read-only', () => {
     expect(tools(portal()).optionsDef.annotations?.readOnlyHint).toBe(true);
   });
@@ -188,6 +198,7 @@ describe('mah_send_medical_question — the preview', () => {
     expect(out).toMatchObject({ dispatched: false, confirmed: false });
     expect(out.preview).toMatchObject({
       recipient: 'Pat Doe, PA-C',
+      recipientKind: 'primary care provider (General)',
       topic: 'General Medical Question',
       subject: 'Iron results',
       body: good.body,
@@ -213,6 +224,17 @@ describe('mah_send_medical_question — the preview', () => {
     const p = portal();
     await expect(tools(p).send({ ...good, ...bad })).rejects.toThrow(msg);
     expect(endpoints(p).filter((e) => writes.test(e))).toEqual([]);
+  });
+
+  it('refuses a recipientId that two different entries share, rather than picking one', async () => {
+    const p = portal({ recipients: [PCP, { ...PAST, providerId: PCP.providerId }] });
+    await expect(tools(p).send(good)).rejects.toThrow(/more than one recipient/i);
+    expect(endpoints(p).filter((e) => writes.test(e))).toEqual([]);
+  });
+
+  it('accepts the same recipient listed twice, since either entry sends the same thing', async () => {
+    const p = portal({ recipients: [PCP, { ...PCP, recipientType: 4 }] });
+    expect((await tools(p).send(good)).preview).toMatchObject({ recipient: 'Pat Doe, PA-C' });
   });
 
   it('refuses when the portal does not name exactly one viewer as you', async () => {
@@ -247,6 +269,15 @@ describe('mah_send_medical_question — sending', () => {
       composeId: COMPOSE,
     });
     expect(send).toEqual({ ...save, conversationId: DRAFT });
+  });
+
+  it('sends to the department the recipientId names', async () => {
+    const a = { ...PCP, departmentId: 'WP-24depta' };
+    const b = { ...PCP, departmentId: 'WP-24deptb' };
+    const p = portal({ recipients: [a, b] });
+    await tools(p).send({ ...good, recipientId: `${PCP.providerId}@WP-24deptb`, confirm: true });
+    const send = JSON.parse(String(p.calls.find((c) => c.path.endsWith('SendMedicalAdviceRequest'))!.body));
+    expect(send.recipient.departmentId).toBe('WP-24deptb');
   });
 
   it('marks the draft save and the send so the transport never replays them', async () => {

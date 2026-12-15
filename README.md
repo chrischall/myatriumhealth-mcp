@@ -344,7 +344,9 @@ lists the providers the portal lets you message (each with a `recipientId`) and 
 question types (General Medical Question, Test Results Question, …).
 
 - The recipient and question type are looked up fresh from the portal on every call
-  and matched to what you pass; nothing is built from the arguments.
+  and matched to what you pass; nothing is built from the arguments. A `recipientId`
+  includes the department when the portal names one, and one that matches two different
+  entries is refused rather than guessed.
 - Subject is required (the portal's limit, 254 characters); the body follows the same
   500-character limit and line handling as a reply. No attachments yet.
 - It confirms exactly as a reply does: a prompt, or a preview and a single-use

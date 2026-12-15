@@ -48,12 +48,23 @@ const PCP = 1;
 /**
  * A stable key for a recipient. The provider id is what the app identifies a
  * provider by and was seen unchanged across calls; a pool or a bare user has
- * no provider id, so it is keyed by what it does have.
+ * no provider id, so it is keyed by what it does have. The department is part
+ * of the key when the portal names one: the message is sent to it.
  */
 export function recipientKey(r: PortalRecipient): string {
-  if (r.providerId) return r.providerId;
-  if (r.poolId) return `pool:${r.poolId}`;
-  return `user:${r.userId ?? ''}`;
+  const who = r.providerId || (r.poolId ? `pool:${r.poolId}` : `user:${r.userId ?? ''}`);
+  return r.departmentId ? `${who}@${r.departmentId}` : who;
+}
+
+/** The recipient as the draft save and the send carry it. */
+function recipientPayload(r: PortalRecipient) {
+  return {
+    displayName: r.displayName ?? '',
+    userId: r.userId ?? '',
+    poolId: r.poolId ?? '',
+    providerId: r.providerId ?? '',
+    departmentId: r.departmentId ?? '',
+  };
 }
 
 function recipientKind(r: PortalRecipient): string {
@@ -125,10 +136,18 @@ async function prepare(client: MyAtriumHealthClient, input: MedicalQuestionInput
   const [recipients, topics] = await Promise.all([loadRecipients(client), loadTopics(client)]);
   // The recipient is only ever one the portal just offered: never built from
   // fields the caller supplied.
-  const recipient = recipients.find((r) => recipientKey(r) === input.recipientId);
+  const matches = recipients.filter((r) => recipientKey(r) === input.recipientId);
+  const recipient = matches[0];
   if (recipient === undefined) {
     throw new McpToolError(`${input.recipientId} is not one of the recipients MyAtriumHealth offers.`, {
       hint: 'Use a recipientId from mah_list_medical_question_options.',
+    });
+  }
+  // Listed twice is fine when both entries send the same thing; otherwise
+  // picking one could send the message to the wrong place.
+  if (new Set(matches.map((r) => JSON.stringify(recipientPayload(r)))).size > 1) {
+    throw new McpToolError(`MyAtriumHealth offers more than one recipient as ${input.recipientId}.`, {
+      hint: 'Nothing was sent. Send it in the portal instead, where the entries can be told apart.',
     });
   }
   const wanted = input.topic.trim().toLowerCase();
@@ -205,6 +224,7 @@ export async function sendMedicalQuestion(
     const summary = {
       patient,
       recipient: p.recipient.displayName ?? '',
+      recipientKind: recipientKind(p.recipient),
       topic: p.topic.title,
       subject: input.subject,
       body: input.body,
@@ -249,13 +269,7 @@ export async function sendMedicalQuestion(
       }
     };
     const payload = () => ({
-      recipient: {
-        displayName: p.recipient.displayName ?? '',
-        userId: p.recipient.userId ?? '',
-        poolId: p.recipient.poolId ?? '',
-        providerId: p.recipient.providerId ?? '',
-        departmentId: p.recipient.departmentId ?? '',
-      },
+      recipient: recipientPayload(p.recipient),
       topic: p.topic,
       conversationId: draftId,
       organizationId: '',
