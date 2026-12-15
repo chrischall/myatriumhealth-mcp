@@ -8,7 +8,13 @@
 
 import { createHash } from 'node:crypto';
 import type { CallToolResult, InputRequiredResult, ServerContext } from '@modelcontextprotocol/server';
-import { confirmationFromEnv, McpToolError, messageOf, requireConfirmationWithFallback } from '@chrischall/mcp-utils';
+import {
+  confirmationFromEnv,
+  McpToolError,
+  messageOf,
+  refuseIfWriteCancelled,
+  requireConfirmationWithFallback,
+} from '@chrischall/mcp-utils';
 import { parse } from 'node-html-parser';
 import type { MyAtriumHealthClient } from './client.js';
 import type { PatientContext } from './patient-context.js';
@@ -371,6 +377,7 @@ export async function replyToConversation(
     if (gate) return { gate };
 
     assertUnchanged();
+    refuseIfWriteCancelled();
     const composeId = await client.api<string>('conversations/GetComposeId', {});
     const uploaded: Awaited<ReturnType<MyAtriumHealthClient['uploadDocument']>>[] = [];
     const cleanUp = async (): Promise<void> => {
@@ -404,6 +411,9 @@ export async function replyToConversation(
         });
       }
       assertUnchanged();
+      // Last thing before the send: the SDK runs a cancelled call to completion
+      // and only drops its answer, so without this the reply would still go out.
+      refuseIfWriteCancelled();
     } catch (e) {
       // Nothing went out. The confirmToken is spent regardless, so a retry
       // needs a fresh preview the user approves again.

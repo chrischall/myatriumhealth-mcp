@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { currentCallSignal } from '@chrischall/mcp-utils';
+import { createTestHarness } from '@chrischall/mcp-utils/test';
 import { MyAtriumHealthClient } from '../src/client.js';
 import type { FetchInit, FetchResult, MahTransport } from '../src/transport.js';
 import { PatientContext } from '../src/patient-context.js';
@@ -77,7 +79,7 @@ interface Portal {
   calls: FetchInit[];
   transport: MahTransport;
   /** Hook run when a given endpoint is hit, before it answers. */
-  on: Record<string, () => void>;
+  on: Record<string, () => void | Promise<void>>;
   sent: boolean;
 }
 
@@ -97,7 +99,7 @@ function portal(opts: {
       p.calls.push(init);
       const path = init.path.split('?')[0] as string;
       const hook = Object.entries(p.on).find(([k]) => path.endsWith(k));
-      hook?.[1]();
+      await hook?.[1]();
       if (!path.startsWith('api/') && !path.startsWith('DocumentUpload/')) return { status: 200, body: signedInPage };
       if (path.endsWith('health-summary/FetchHealthSummary')) {
         return json({ patientFirstName: 'Alex', header: { patientAge: 45 } });
@@ -1005,5 +1007,59 @@ describe('hosted uploads', () => {
       const out = await tool(p).raw({ conversationId: HTH, body: 'x', attachments: [{ filename: 'scan.pdf', contentBase64: wrapped }] });
       expect(typeof out.confirmToken).toBe('string');
     });
+  });
+});
+
+// The SDK runs a cancelled call to completion and only drops its reply, so the
+// send itself has to notice (mcp-utils#468). Driven through a real client, so
+// this also covers the signal reaching the handler.
+describe('mah_reply_message — a cancelled call', () => {
+  /** Previews, then confirms with a call the client cancels while `endpoint` is in flight. */
+  async function cancelDuring(p: Portal, endpoint: string | undefined): Promise<void> {
+    const client = new MyAtriumHealthClient({ transport: p.transport });
+    const h = await createTestHarness((server) =>
+      registerMessageTools(server, client, new PatientContext(), { readOnly: false, attachmentsSupported: true }),
+    );
+    try {
+      const args = { conversationId: HTH, body: "I'd like another refill at the same dosage." };
+      const preview = await h.callTool('mah_reply_message', args);
+      const { confirmToken } = JSON.parse((preview.content[0] as { text: string }).text) as { confirmToken: string };
+      expect(confirmToken).toEqual(expect.any(String));
+      p.calls.length = 0;
+      const controller = new AbortController();
+      if (endpoint !== undefined) {
+        p.on[endpoint] = async () => {
+          delete p.on[endpoint];
+          controller.abort(new Error('caller went away'));
+          await vi.waitFor(() => expect(currentCallSignal()?.aborted).toBe(true));
+        };
+      }
+      const call = h.client.callTool({ name: 'mah_reply_message', arguments: { ...args, confirmToken } }, { signal: controller.signal });
+      if (endpoint === undefined) await call;
+      else await expect(call).rejects.toThrow(/caller went away/);
+      // The handler outlives the dropped reply: let it finish.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    } finally {
+      await h.close();
+    }
+  }
+
+  it('sends when the call is not cancelled', async () => {
+    const p = portal();
+    await cancelDuring(p, undefined);
+    expect(endpoints(p)).toContain('conversations/SendReply');
+  });
+
+  it('sends nothing and cleans up when cancelled while the draft is being saved', async () => {
+    const p = portal();
+    await cancelDuring(p, 'SaveReplyDraft');
+    expect(endpoints(p)).not.toContain('conversations/SendReply');
+    expect(endpoints(p)).toContain('conversations/RemoveComposeId');
+  });
+
+  it('writes nothing at all when cancelled before the first write', async () => {
+    const p = portal();
+    await cancelDuring(p, 'GetComposeSettings');
+    expect(endpoints(p).filter((e) => mutating.test(e))).toEqual([]);
   });
 });
