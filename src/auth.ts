@@ -319,7 +319,15 @@ export class MyAtriumHealthAuth {
   }
 
   private async antiforgeryToken(): Promise<string> {
-    const { body } = await this.request('Authentication/Login');
+    let { res, body } = await this.request('Authentication/Login');
+    // A jar left mid-challenge (or otherwise stale) makes the login page
+    // redirect (to Home/Logout) instead of rendering. A fresh sign-in owes that
+    // jar nothing, so drop it and ask once more with no cookies.
+    if (res.status >= 300 && res.status < 400 && this.jar.size > 0) {
+      this.jar.clear();
+      this.jarDirty = true;
+      ({ res, body } = await this.request('Authentication/Login'));
+    }
     const m = /name="__RequestVerificationToken"[^>]*value="([^"]+)"/.exec(body);
     if (!m) {
       throw new McpToolError('Could not read the antiforgery token from the login page.', {
