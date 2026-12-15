@@ -136,6 +136,38 @@ describe('server-side login', () => {
   });
 });
 
+// Seen live 2026-12-14: a jar persisted mid-challenge (DoLogin done, code never
+// verified) makes the login page answer 302 → Home/Logout instead of rendering,
+// so no antiforgery token could be read and every mah_sign_in failed until the
+// state file was removed by hand. A redirected login page means the jar is
+// stale: drop it and ask once more with no cookies.
+describe('a stale jar does not block signing in', () => {
+  it('drops the jar and re-reads the login page when it redirects', async () => {
+    const store = memoryStore();
+    store.save({ deviceId: '', username: USER, savedAt: 1, cookies: [['MyChart_Session', 'stale']] } as never);
+    const { calls, fetchImpl } = harness((url, init) => {
+      const cookie = String((init?.headers as Record<string, string> | undefined)?.cookie ?? '');
+      if (url.endsWith('/Authentication/Login') && cookie.includes('stale')) {
+        return { status: 302, headers: { location: '/myatriumhealth/Home/Logout' }, body: 'Object moved' };
+      }
+      if (url.includes('DoLogin')) return { status: 302, headers: { location: '/myatriumhealth/Home' } };
+      return { body: loginPage };
+    });
+    const auth = new MyAtriumHealthAuth({ fetchImpl, credentials: creds, persistence: store });
+    await auth.login().catch(() => {});
+    const post = calls.find((c) => c.url.includes('DoLogin'));
+    expect(post, 'DoLogin was never reached').toBeDefined();
+    expect(new URLSearchParams(post!.body).get('__RequestVerificationToken')).toBe(TOKEN);
+    expect(calls.filter((c) => c.url.endsWith('/Authentication/Login'))).toHaveLength(2);
+  });
+
+  it('still reports a login page with no token after the retry', async () => {
+    const { fetchImpl } = harness(() => ({ status: 302, headers: { location: '/myatriumhealth/Home/Logout' } }));
+    const auth = new MyAtriumHealthAuth({ fetchImpl, credentials: creds, persistence: memoryStore() });
+    await expect(auth.login()).rejects.toThrow(/antiforgery token/);
+  });
+});
+
 describe('MFA bootstrap', () => {
   it('sends a code on the chosen channel', async () => {
     const { calls, fetchImpl } = harness((url) =>
