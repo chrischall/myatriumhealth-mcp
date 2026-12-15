@@ -211,8 +211,9 @@ All `POST` JSON, `organizationId: ""` for the local organization.
    `api/medicaladvicerequests/DeleteMedicalAdviceRequestDraft` `{conversationId,
    organizationId}` → `{conversationId, isSuccess}`.
 
-**Send** — read from the shipped bundle `epic.px.client.medical-advice-request.js`, not
-observed: `api/medicaladvicerequests/SendMedicalAdviceRequest` with the same body the
+**Send** — request read from the shipped bundle
+`epic.px.client.medical-advice-request.js`, then confirmed by one real send:
+`api/medicaladvicerequests/SendMedicalAdviceRequest` with the same body the
 draft save builds (the composer's one formatter) plus `composeId`, carrying the draft's
 `conversationId`. The app treats any non-empty answer as success and checks nothing
 else. Observed live 2026-12-14 on one real send: the answer is a bare JSON string equal

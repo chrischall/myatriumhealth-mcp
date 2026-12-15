@@ -256,7 +256,7 @@ describe('mah_send_medical_question — sending', () => {
     expect(w.every((c) => c.replay === false && c.retryOnTimeout === undefined)).toBe(true);
   });
 
-  it('reports the shape of a non-string answer, since the send answer was never observed live', async () => {
+  it('still reports a non-string answer as sent, with its type (the one live send answered with a string)', async () => {
     const out = await tools(portal({ sendAnswer: JSON.stringify({ hthId: DRAFT }) })).send({ ...good, confirm: true });
     expect(out).toMatchObject({ sent: true, portalAnswerType: 'object' });
   });

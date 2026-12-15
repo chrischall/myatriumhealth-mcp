@@ -4,9 +4,9 @@
 // was walked through live on 2026-12-14; Send itself is read from the app's
 // shipped bundle (medical-advice-request), which builds its body with the same
 // function as the draft autosave. See docs/MYATRIUMHEALTH-API.md, "Starting a
-// medical question". The send's answer has not been observed, so it is
-// reported rather than interpreted beyond "non-empty", which is all the app
-// itself checks.
+// medical question". One real send (2026-12-14) answered with a bare JSON
+// string, the new conversation's id. Any other non-empty answer still counts
+// as sent, which is all the app itself checks, and its type is reported.
 
 import type { CallToolResult, InputRequiredResult, ServerContext } from '@modelcontextprotocol/server';
 import { confirmationFromEnv, McpToolError, messageOf, requireConfirmationWithFallback } from '@chrischall/mcp-utils';
