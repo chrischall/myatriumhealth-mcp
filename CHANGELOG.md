@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.8.0](https://github.com/chrischall/myatriumhealth-mcp/compare/v1.7.0...v1.8.0) (2026-12-15)
+
+
+### Features
+
+* **messages:** start a new conversation with "Ask a medical question" (thanks @vikaskoppineedi) ([#169](https://github.com/chrischall/myatriumhealth-mcp/issues/169)) ([4f40877](https://github.com/chrischall/myatriumhealth-mcp/commit/4f40877b99f573aa4d49b8857dcf77aaf933f547))
+
+
+### Bug Fixes
+
+* adopt mcp-utils 3.13 shared kit (brief view, mint hints, bridge port) ([#165](https://github.com/chrischall/myatriumhealth-mcp/issues/165)) ([3e62ef6](https://github.com/chrischall/myatriumhealth-mcp/commit/3e62ef6642e461aa9a3019ec39f8a656b38d44ea))
+* **auth:** drop a stale cookie jar when the login page redirects (thanks @vikaskoppineedi) ([#168](https://github.com/chrischall/myatriumhealth-mcp/issues/168)) ([1355b02](https://github.com/chrischall/myatriumhealth-mcp/commit/1355b020025cbcdd20e8c7c33b0c256d265f12ed))
+* **deps:** bump the production-dependencies group with 3 updates ([#166](https://github.com/chrischall/myatriumhealth-mcp/issues/166)) ([745d294](https://github.com/chrischall/myatriumhealth-mcp/commit/745d2941b7415332c4f3f681b89e5bf85b770579))
+* **deps:** bump unpdf from 2.2.2 to 2.2.3 in the production-dependencies group ([#164](https://github.com/chrischall/myatriumhealth-mcp/issues/164)) ([ac778a9](https://github.com/chrischall/myatriumhealth-mcp/commit/ac778a95ba56806ba95f8e5fb910a6cf651ff6ca))
+* **results:** return lab component values as plain text, not Epic HTML ([#157](https://github.com/chrischall/myatriumhealth-mcp/issues/157)) ([db30f0d](https://github.com/chrischall/myatriumhealth-mcp/commit/db30f0d49cbe0c5099fd558fbaf3bfb8a6bd1193))
+
 ## [1.7.0](https://github.com/chrischall/myatriumhealth-mcp/compare/v1.6.0...v1.7.0) (2026-11-27)
 
 
