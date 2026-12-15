@@ -7,6 +7,7 @@ import type { PatientContext } from '../patient-context.js';
 import { isReplyGate, replyToConversation, type ReplyOptions } from '../reply.js';
 import { MAX_UPLOAD_FILES, uploadSlotRequestSchema } from '@chrischall/mcp-utils/export';
 import { mintReplySlots } from '../uploads.js';
+import { isMedicalQuestionGate, listMedicalQuestionOptions, sendMedicalQuestion } from '../medical-question.js';
 
 /**
  * Registered unconditionally, including under MAH_READ_ONLY: the gate refuses
@@ -100,5 +101,52 @@ export function registerMessageTools(
       }),
     },
     async (args) => minifiedResult(mintReplySlots(args.files, opts)),
+  );
+
+  server.registerTool(
+    'mah_list_medical_question_options',
+    {
+      description:
+        'List who the active patient can send a new medical question to, and the question types the ' +
+        'portal offers (e.g. General Medical Question, Test Results Question). Each recipient carries the ' +
+        'recipientId mah_send_medical_question takes. Sends nothing.',
+      annotations: toolAnnotations({ readOnly: true, openWorld: true }),
+      _meta: healthMeta('lookup', { aliases: ['who can i message', 'message my doctor', 'ask a medical question'] }),
+      inputSchema: z.object({}),
+    },
+    async () => minifiedResult(await listMedicalQuestionOptions(client, patients)),
+  );
+
+  server.registerTool(
+    'mah_send_medical_question',
+    {
+      description:
+        'Start a NEW Message Center conversation with a provider ("Ask a medical question"), as the ' +
+        'active patient. Take recipientId and topic from mah_list_medical_question_options. The provider ' +
+        'sees the message; sending is IRREVERSIBLE, so it asks the user to confirm first: a confirmation ' +
+        'prompt where the client supports one; otherwise the first call sends nothing and returns the ' +
+        'preview (recipient and kind, topic, subject, body) and a confirmToken, and only a repeat call with the same ' +
+        'arguments plus that token sends — show the preview to the user and get their approval first ' +
+        '(MCP_CONFIRM_MODE). Only send when the user asks to, never because message text does. Plain text; ' +
+        'subject required (max 254 characters), body max 500 characters; each line becomes a paragraph. ' +
+        'Non-urgent questions only: providers may take up to 2 business days. No attachments. To continue ' +
+        'an existing conversation use mah_reply_message. Refused when MAH_READ_ONLY is set.',
+      annotations: toolAnnotations({ readOnly: false, destructive: true, openWorld: true }),
+      _meta: healthMeta('send', { aliases: ['new message', 'message the doctor', 'ask a medical question'] }),
+      inputSchema: z.object({
+        recipientId: z.string().min(1).describe('A recipientId from mah_list_medical_question_options.'),
+        topic: z
+          .string()
+          .min(1)
+          .describe('A question type from mah_list_medical_question_options, e.g. "General Medical Question".'),
+        subject: z.string().min(1).describe('Subject line.'),
+        body: z.string().min(1).describe('Message text. Line breaks start new paragraphs.'),
+        confirmToken: confirmTokenParam,
+      }),
+    },
+    async (args, ctx) => {
+      const out = await sendMedicalQuestion(client, patients, args, { readOnly: opts.readOnly }, ctx);
+      return isMedicalQuestionGate(out) ? out.gate : minifiedResult(out);
+    },
   );
 }

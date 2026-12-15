@@ -125,7 +125,7 @@ Bridge popup.
 | `MAH_PASSWORD` | — | Portal password. Both are required; setting only one falls back to the bridge (with a warning). |
 | `MAH_DEVICE_FILE` | `~/.myatriumhealth-mcp/device.json` | Session state (0600). Holds the **live cookie jar** as well as the device token — treat as a credential. |
 | `MAH_WS_PORT` | `37149` | fetchproxy concentrator port (bridge mode only). The whole fleet shares this one port; override only when hosting. |
-| `MAH_READ_ONLY` | `false` | `true` refuses `mah_reply_message` sends (previews still work) and `mah_get_message`'s `markRead`. The tools stay listed either way. |
+| `MAH_READ_ONLY` | `false` | `true` refuses `mah_reply_message` and `mah_send_medical_question` sends (previews still work) and `mah_get_message`'s `markRead`. The tools stay listed either way. |
 | `MAH_OUTPUT_DIR` | `~/Downloads/myatriumhealth-mcp` | Where downloaded attachments, documents and oversized or non-viewable images are saved (files are `0600`). Local installs only — a hosted deployment returns a short-lived download link instead. |
 | `MCP_CONFIRM_MODE` | `ask-user` | What a reply does on a client that cannot show a confirmation prompt (claude.ai, Claude Desktop). `ask-user`: two steps — the first call sends nothing and returns a preview plus a token, and the model must get your approval in chat before calling again with it. `auto`: the same two steps, but the model may use the token after reviewing the preview itself. `refuse`: replies are refused on such clients. A client that can show prompts (Claude Code) always gets the real prompt, unless `MCP_CONFIRM_ELICITATION=off`. An unrecognised value is treated as `refuse`. |
 | `MCP_CONFIRM_ELICITATION` | `on` | `off` never shows a confirmation prompt, so every client gets the `MCP_CONFIRM_MODE` path. Set it for a client that claims to support prompts but never shows one (the reply hangs — opencode 2.0.x). Any other value stays `on`, with a warning on stderr. |
@@ -140,8 +140,9 @@ connector reads — it writes nothing to any chart. `mah_get_message` reads, and
 the portal only when called with `markRead: true` (the conversation is then marked
 read, as opening it in the web app would). `mah_get_test_result` and `mah_get_document` read, but opening an
 unread result or letter may mark it read in the portal, as the web app does; neither can
-be told not to. `mah_reply_message` **sends a message a
-provider will see**, which cannot be undone: see [Replying](#replying).
+be told not to. `mah_reply_message` and `mah_send_medical_question` **send a message a
+provider will see**, which cannot be undone: see [Replying](#replying) and
+[Asking a medical question](#asking-a-medical-question).
 
 Every reading tool returns `{ patient, data }`, so the chart a response belongs to is
 stated rather than inferred.
@@ -166,6 +167,8 @@ stated rather than inferred.
 | `mah_list_documents` | Letters and Document Center documents — the "new document available" items |
 | `mah_get_document` | A letter as text (images named as in messages), or a Document Center document downloaded like an attachment |
 | `mah_reply_message` | Reply to a conversation as the active patient — asks you to confirm first: a prompt where the client supports one, otherwise a preview and a `confirmToken` *(irreversible)* |
+| `mah_list_medical_question_options` | Who you can send a new medical question to, each with the `recipientId` to send to, and the question types offered. Sends nothing |
+| `mah_send_medical_question` | Start a new conversation with a provider ("Ask a medical question") as the active patient — asks you to confirm first: a prompt where the client supports one, otherwise a preview and a `confirmToken` *(irreversible)* |
 | `mah_upload_slots` | Hosted only: signed upload URLs for files to attach to a reply, named back to `mah_reply_message` by `blobKeys`. Sends nothing |
 | `mah_list_insurance` | Insurance coverages on file |
 | `mah_list_care_team` | Care team providers, internal and external |
@@ -331,6 +334,28 @@ It replies **as whichever patient is active**.
   result says the reply *may* have been sent — check the thread before trying again.
 - On success it returns the new message's `wmgId` and `deliveryInstantISO`, found by
   reading the thread back (the send itself returns only the thread id).
+
+
+## Asking a medical question
+
+`mah_send_medical_question` starts a **new** conversation, as the web app's
+"Ask a medical question" does. Call `mah_list_medical_question_options` first: it
+lists the providers the portal lets you message (each with a `recipientId`) and the
+question types (General Medical Question, Test Results Question, …).
+
+- The recipient and question type are looked up fresh from the portal on every call
+  and matched to what you pass; nothing is built from the arguments. A `recipientId`
+  includes the department when the portal names one, and one that matches two different
+  entries is refused rather than guessed.
+- Subject is required (the portal's limit, 254 characters); the body follows the same
+  500-character limit and line handling as a reply. No attachments yet.
+- It confirms exactly as a reply does: a prompt, or a preview and a single-use
+  `confirmToken` bound to the patient, recipient, question type, subject and body.
+  `MAH_READ_ONLY=true` refuses it.
+- The portal keeps a draft while composing. A failure before the send deletes the draft,
+  so no stray "Continue message…" is left behind. If the portal's answer to the send
+  cannot be read, the result says the message *may* have been sent — check Message
+  Center before trying again.
 
 ## Development
 

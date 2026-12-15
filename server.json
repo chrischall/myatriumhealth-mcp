@@ -24,7 +24,7 @@
         },
         {
           "name": "MAH_READ_ONLY",
-          "description": "true refuses mah_reply_message sends (previews still work) and mah_get_message markRead. Default false.",
+          "description": "true refuses mah_reply_message and mah_send_medical_question sends (previews still work) and mah_get_message markRead. Default false.",
           "isRequired": false,
           "format": "boolean"
         },
