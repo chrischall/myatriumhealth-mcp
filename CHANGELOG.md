@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.8.2](https://github.com/chrischall/myatriumhealth-mcp/compare/v1.8.1...v1.8.2) (2026-12-16)
+
+
+### Bug Fixes
+
+* **auth:** treat a redirect to the login page as an expired session (thanks @vikaskoppineedi) ([#176](https://github.com/chrischall/myatriumhealth-mcp/issues/176)) ([2447717](https://github.com/chrischall/myatriumhealth-mcp/commit/244771797361abf94e59235a77212e2c1cd8005e))
+
 ## [1.8.1](https://github.com/chrischall/myatriumhealth-mcp/compare/v1.8.0...v1.8.1) (2026-12-15)
 
 
