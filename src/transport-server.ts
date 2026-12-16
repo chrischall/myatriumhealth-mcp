@@ -80,14 +80,26 @@ export class ServerTransport implements MahTransport {
 
   async fetch(init: FetchInit): Promise<FetchResult> {
     await this.ensureSession();
-    const send = async (): Promise<FetchResult> => {
+    const send = async (): Promise<FetchResult & { location: string }> => {
       const res = await this.auth.request(init.path, {
         method: init.method,
         ...(init.headers !== undefined ? { headers: init.headers } : {}),
         ...(init.body !== undefined ? { body: init.body } : {}),
       });
-      return { status: res.res.status, body: res.body, url: `${BASE}/${init.path}` };
+      return {
+        status: res.res.status,
+        body: res.body,
+        url: `${BASE}/${init.path}`,
+        location: res.res.status >= 300 && res.res.status < 400 ? (res.res.headers.get('location') ?? '') : '',
+      };
     };
+    // A lapsed session answers either with the login page itself (a 200) or
+    // with a redirect to it ("Object moved", seen live on GET Home). Both mean
+    // the same thing; only the first used to be recognised, so the second went
+    // through as a page and failed later as a missing antiforgery token.
+    const expired = (r: { body: string; location: string }): boolean =>
+      /<title>[^<]*Login Page/i.test(r.body) || /Authentication\/Login|Home\/Logout/i.test(r.location);
+    const needsVerification = (r: { location: string }): boolean => /SecondaryValidation/i.test(r.location);
 
     let out = await send();
     // Write back any cookie the portal rotated during ordinary traffic.
@@ -95,7 +107,13 @@ export class ServerTransport implements MahTransport {
     // An expired session is a 200 whose body is the login page. Re-login once
     // and replay exactly once — never loop, because each attempt is a
     // credential submission and repeated failures escalate to a lockout.
-    if (/<title>[^<]*Login Page/i.test(out.body)) {
+    if (needsVerification(out)) {
+      this.loggedIn = false;
+      throw new McpToolError('MyAtriumHealth wants a verification code again before this session can be used: call mah_sign_in.', {
+        hint: 'Call mah_sign_in, then mah_send_verification_code and mah_verify_code with the code the user receives.',
+      });
+    }
+    if (expired(out)) {
       this.loggedIn = false;
       // A send is never replayed: a fresh sign-in serves the account holder, so
       // the replay would post as someone else. The login page proves this
@@ -109,7 +127,7 @@ export class ServerTransport implements MahTransport {
       await this.ensureSession();
       out = await send();
       this.auth.persistIfDirty();
-      if (/<title>[^<]*Login Page/i.test(out.body)) {
+      if (expired(out) || needsVerification(out)) {
         throw new McpToolError('MyAtriumHealth session could not be re-established.', {
           hint: 'Run mah_auth_status; a verification code may be required again.',
         });
@@ -120,7 +138,8 @@ export class ServerTransport implements MahTransport {
     // longer good. Forget it, so the next call re-probes and can surface the
     // verification-code flow instead of hitting the same wall indefinitely.
     if (isAuthWall(out.body)) this.loggedIn = false;
-    return out;
+    const { location: _location, ...result } = out;
+    return result;
   }
 
   /**
