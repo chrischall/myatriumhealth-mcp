@@ -370,6 +370,62 @@ describe('ServerTransport session handling', () => {
     ).resolves.toBeTruthy();
   });
 
+  // Seen live 2026-12-15: once the portal session lapses, a page GET (Home, for
+  // the antiforgery token) answers 302 → Authentication/Login with an "Object
+  // moved" body. That is not the login page's title, so it went through as a
+  // page and surfaced as "Could not find the antiforgery token on a signed-in
+  // MyAtriumHealth page" instead of signing in again.
+  it('treats a redirect to the login page as an expired session: re-logs in and replays once', async () => {
+    let logins = 0;
+    let homeHits = 0;
+    const store = memoryStore();
+    store.save({ deviceId: '', username: USER, cookies: [['SESS', 'abc']] } as never);
+    const { fetchImpl } = harness((url) => {
+      if (url.includes('DoLogin')) { logins++; return { status: 302, headers: { location: '/myatriumhealth/Home' } }; }
+      if (url.endsWith('/Authentication/Login')) return { body: loginPage };
+      if (url.endsWith('/Home')) {
+        homeHits++;
+        // Live on the startup probe; lapsed on the real request and on the
+        // re-probe; live again after sign-in.
+        if (homeHits === 2 || homeHits === 3) return { status: 302, headers: { location: '/myatriumhealth/Authentication/Login' }, body: 'Object moved' };
+        return signedInHome;
+      }
+      return { body: '' };
+    });
+    const auth = new MyAtriumHealthAuth({ fetchImpl, credentials: creds, persistence: store });
+    const { ServerTransport } = await import('../src/transport-server.js');
+    const out = await new ServerTransport(auth).fetch({ method: 'GET', path: 'Home' });
+    expect(out.body).toMatch(/MyAtriumHealth - Home/);
+    expect(logins).toBe(1);
+  });
+
+  it('does not replay a replay:false request answered by a redirect to the login page', async () => {
+    const store = memoryStore();
+    store.save({ deviceId: '', username: USER, cookies: [['SESS', 'abc']] } as never);
+    const { fetchImpl } = harness((url) => {
+      if (url.endsWith('/Home')) return signedInHome;
+      return { status: 302, headers: { location: '/myatriumhealth/Authentication/Login' }, body: 'Object moved' };
+    });
+    const auth = new MyAtriumHealthAuth({ fetchImpl, credentials: creds, persistence: store });
+    const { ServerTransport } = await import('../src/transport-server.js');
+    await expect(
+      new ServerTransport(auth).fetch({ method: 'POST', path: 'api/x/Send', body: '{}', replay: false }),
+    ).rejects.toThrow(/nothing was sent/i);
+  });
+
+  it('reports a redirect to the verification step as needing sign-in, not as a markup change', async () => {
+    const store = memoryStore();
+    store.save({ deviceId: '', username: USER, cookies: [['SESS', 'abc']] } as never);
+    let homeHits = 0;
+    const { fetchImpl } = harness((url) => {
+      if (url.endsWith('/Home') && ++homeHits === 1) return signedInHome;
+      return { status: 302, headers: { location: '/myatriumhealth/Authentication/SecondaryValidation' }, body: 'Object moved' };
+    });
+    const auth = new MyAtriumHealthAuth({ fetchImpl, credentials: creds, persistence: store });
+    const { ServerTransport } = await import('../src/transport-server.js');
+    await expect(new ServerTransport(auth).fetch({ method: 'GET', path: 'Home' })).rejects.toThrow(/mah_sign_in/);
+  });
+
   it('re-logs in and replays EXACTLY once when a response is the login page', async () => {
     let logins = 0;
     let dataHits = 0;
