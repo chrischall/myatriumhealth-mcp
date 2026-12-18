@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.9.0](https://github.com/chrischall/myatriumhealth-mcp/compare/v1.8.2...v1.9.0) (2026-12-18)
+
+
+### Features
+
+* **visits:** list upcoming visits for a date range ([#178](https://github.com/chrischall/myatriumhealth-mcp/issues/178)) ([2cb9ad5](https://github.com/chrischall/myatriumhealth-mcp/commit/2cb9ad5581078e1d4692f2886138cc75d65b652b))
+
 ## [1.8.2](https://github.com/chrischall/myatriumhealth-mcp/compare/v1.8.1...v1.8.2) (2026-12-16)
 
 
