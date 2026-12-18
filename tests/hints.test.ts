@@ -1,6 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { NO_DATE, briefDate, briefLine } from '@chrischall/mcp-utils';
-import { createTestHarness, expectMintHintContract, mintHintReport, textOf } from '@chrischall/mcp-utils/test';
+import {
+  createTestHarness,
+  expectCanonicalReadContract,
+  expectMintHintContract,
+  mintHintReport,
+  textOf,
+  type CanonicalReadDecision,
+} from '@chrischall/mcp-utils/test';
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import { MyAtriumHealthAuth } from '../src/auth.js';
 import { MyAtriumHealthClient } from '../src/client.js';
@@ -68,6 +75,9 @@ const upcoming = {
   HighlightDays: [],
 };
 
+/** What LoadUpcoming answers; a test may swap it. */
+let upcomingPayload: unknown = upcoming;
+
 const card = (name: string, amount: string) => `
   <div class="ba_card">
     <span class="ba_card_header_saLabel_saName">${name}</span>
@@ -90,7 +100,7 @@ const transport: MahTransport = {
     if (init.path.includes('FetchHealthSummary')) return json({ patientFirstName: 'Pat', header: { patientAge: 40 } });
     if (init.path.includes('GetOrganizations')) return json({ organizations: {} });
     if (init.path.includes('GetConversationList')) return json(conversations);
-    if (init.path.includes('LoadUpcoming')) return json(upcoming);
+    if (init.path.includes('LoadUpcoming')) return json(upcomingPayload);
     if (init.path.includes('Billing/Summary')) return { status: 200, body: billingPage };
     return { status: 200, body: signedInPage };
   },
@@ -177,7 +187,21 @@ const EXPECTED_INTENT: Record<string, string> = {
   mah_upload_slots: 'send',
 };
 
-const CANONICAL = ['mah_list_billing_accounts', 'mah_list_messages', 'mah_list_upcoming_visits'];
+/**
+ * What each canonical read does with a date range — the recorded decision.
+ *
+ * - mah_list_upcoming_visits is RANGED: every visit carries a day.
+ * - mah_list_billing_accounts is STANDING: it lists what is owed now. The
+ *   billing page prints a balance per account and no due date to range on.
+ * - mah_list_messages is STANDING: what's new means unread or latest, whatever
+ *   the day.
+ */
+const CANONICAL_DECISIONS: Record<string, CanonicalReadDecision> = {
+  mah_list_billing_accounts: 'standing',
+  mah_list_messages: 'standing',
+  mah_list_upcoming_visits: 'ranged',
+};
+const CANONICAL = Object.keys(CANONICAL_DECISIONS).sort();
 
 /** {@link EXPECTED_INTENT} grouped the way `mintHintReport().byIntent` reports it. */
 function byIntent(table: Record<string, string>): Record<string, string[]> {
@@ -207,6 +231,13 @@ describe('_meta.mint on tools/list', () => {
   it('marks exactly the expected canonical reads', async () => {
     const report = mintHintReport(await served(), { prefix: 'mah', domain: 'health' });
     expect([...report.canonical].sort()).toEqual(CANONICAL);
+  });
+
+  it('records a date-range decision for every canonical read, and serves it', async () => {
+    const tools = await served();
+    expectCanonicalReadContract(tools, CANONICAL_DECISIONS);
+    const visits = tools.find((t) => t.name === 'mah_list_upcoming_visits');
+    expect(visits?._meta?.mint?.when).toEqual({ start: 'start', end: 'end' });
   });
 
   it('declares no subject: the reads serve the session’s active patient, which is not a per-call argument', async () => {
@@ -265,6 +296,110 @@ describe('brief view on the canonical reads', () => {
     const text = (res.content as { text: string }[])[0]!.text;
     expect(text).toContain('Guarantor Account');
     expect(text).toContain('zeroBalance');
+  });
+});
+
+describe('mah_list_upcoming_visits date range', () => {
+  const ranged = {
+    InProgressVisits: [{ Csn: '1', VisitTypeName: 'Hospital Stay', PrimaryDate: '2026-11-02T08:00:00' }],
+    NextNDaysVisits: [
+      { Csn: '2', VisitTypeName: 'Before', PrimaryDate: '11/03/2026' },
+      { Csn: '3', VisitTypeName: 'First Day', PrimaryDate: '11/04/2026' },
+    ],
+    LaterVisitsList: [
+      { Csn: '3', VisitTypeName: 'First Day', PrimaryDate: '11/04/2026' },
+      { Csn: '4', VisitTypeName: 'Last Day', PrimaryDate: '2026-11-06T23:30:00' },
+      { Csn: '5', VisitTypeName: 'After', PrimaryDate: '2026-11-07T00:00:00' },
+      { Csn: '6', VisitTypeName: 'To Be Scheduled' },
+    ],
+    HighlightDays: ['2026-11-04'],
+  };
+  const NAME = 'mah_list_upcoming_visits';
+
+  beforeEach(() => {
+    upcomingPayload = ranged;
+  });
+  afterEach(() => {
+    upcomingPayload = upcoming;
+  });
+
+  const payload = async (args: Record<string, unknown>) => {
+    const h = await harness();
+    const res = await h.callTool(NAME, args);
+    await h.close();
+    expect(res.isError).not.toBe(true);
+    return (JSON.parse(textOf(res)) as { data: Record<string, unknown> }).data;
+  };
+
+  it('keeps only the visits in the range, both ends included, and says what it left out', async () => {
+    expect(await brief(NAME, { start: '2026-11-04', end: '2026-11-06' })).toEqual([
+      '-- patient: Pat',
+      '-- 1 in-progress visit not shown: began before the range',
+      '-- 1 visit not shown: no date on it',
+      'First Day — 2026-11-04 — upcoming',
+      'Last Day — 2026-11-06 — upcoming',
+    ]);
+  });
+
+  it('takes either end alone', async () => {
+    expect(await brief(NAME, { start: '2026-11-07' })).toEqual([
+      '-- patient: Pat',
+      '-- 1 in-progress visit not shown: began before the range',
+      '-- 1 visit not shown: no date on it',
+      'After — 2026-11-07 — upcoming',
+    ]);
+    expect(await brief(NAME, { end: '2026-11-03' })).toEqual([
+      '-- patient: Pat',
+      '-- 1 visit not shown: no date on it',
+      'Hospital Stay — 2026-11-02 — in progress',
+      'Before — 2026-11-03 — upcoming',
+    ]);
+  });
+
+  it('still says -- none beside the notes when nothing falls in the range', async () => {
+    upcomingPayload = { LaterVisitsList: [{ Csn: '7' }, { Csn: '8' }] };
+    expect(await brief(NAME, { start: '2026-12-01', end: '2026-12-01' })).toEqual([
+      '-- patient: Pat',
+      '-- 2 visits not shown: no date on them',
+      '-- none',
+    ]);
+  });
+
+  it('lists everything, with no note, when no dates are given', async () => {
+    expect(await brief(NAME)).toEqual([
+      '-- patient: Pat',
+      'Hospital Stay — 2026-11-02 — in progress',
+      'Before — 2026-11-03 — upcoming',
+      'First Day — 2026-11-04 — upcoming',
+      'Last Day — 2026-11-06 — upcoming',
+      'After — 2026-11-07 — upcoming',
+      'To Be Scheduled — no date — upcoming',
+    ]);
+  });
+
+  it.each(['compact', 'full'])('view %s applies the range too, keeping in-progress and undated visits', async (view) => {
+    expect(await payload({ view, start: '2026-11-04', end: '2026-11-06' })).toEqual({
+      ...ranged,
+      NextNDaysVisits: [ranged.NextNDaysVisits[1]],
+      LaterVisitsList: [ranged.LaterVisitsList[0], ranged.LaterVisitsList[1], ranged.LaterVisitsList[3]],
+    });
+    expect(await payload({ view })).toEqual(ranged);
+  });
+
+  it('keeps an id-keyed list id-keyed when it filters', async () => {
+    upcomingPayload = {
+      LaterVisitsList: { a: { Csn: '1', PrimaryDate: '11/04/2026' }, b: { Csn: '2', PrimaryDate: '11/09/2026' } },
+    };
+    expect(await payload({ end: '2026-11-04' })).toEqual({
+      LaterVisitsList: { a: { Csn: '1', PrimaryDate: '11/04/2026' } },
+    });
+  });
+
+  it('refuses a date that is not YYYY-MM-DD', async () => {
+    const h = await harness();
+    const res = await h.callTool(NAME, { view: 'brief', start: 'tomorrow' });
+    await h.close();
+    expect(res.isError).toBe(true);
   });
 });
 
