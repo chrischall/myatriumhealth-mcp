@@ -1,12 +1,18 @@
 import { z } from 'zod';
 import { healthMeta } from './hints.js';
-import { isBriefView, minifiedResult, toolAnnotations } from '@chrischall/mcp-utils';
+import { briefWindowParams, isBriefView, minifiedResult, toolAnnotations } from '@chrischall/mcp-utils';
 import { isCompact, viewArg, viewResponse } from '../view.js';
 import type { McpServer } from '@modelcontextprotocol/server';
 import type { MyAtriumHealthClient } from '../client.js';
 import type { PatientContext } from '../patient-context.js';
 import { project, tidy } from './_project.js';
-import { briefUpcomingVisits, briefViewArg, patientBriefResult } from '../brief.js';
+import {
+  briefUpcomingVisits,
+  briefViewArg,
+  patientBriefResult,
+  upcomingVisitNotes,
+  upcomingVisitsInRange,
+} from '../brief.js';
 
 /** Epic's visit endpoints are the older form-encoded generation. */
 export function registerVisitTools(
@@ -17,13 +23,19 @@ export function registerVisitTools(
   server.registerTool(
     'mah_list_upcoming_visits',
     {
-      description: 'List upcoming and in-progress MyAtriumHealth appointments.',
+      description:
+        'List upcoming and in-progress MyAtriumHealth appointments. start and end narrow the ' +
+        'list to a range of days, both included; omit them for everything upcoming. With a range, ' +
+        'compact and full keep in-progress and undated visits, and brief counts the ones it ' +
+        'leaves out in a note.',
       annotations: toolAnnotations({ readOnly: true, openWorld: true }),
       _meta: healthMeta('whats-on', {
         canonical: true,
+        when: { start: 'start', end: 'end' },
         aliases: ['appointments', 'appointment', 'doctor', 'checkup', 'visits'],
       }),
       inputSchema: z.object({
+        ...briefWindowParams(),
         view: briefViewArg('<visit type> — <ISO date or "no date"> — <in progress|upcoming>'),
         timeZone: z
           .string()
@@ -31,7 +43,8 @@ export function registerVisitTools(
           .describe('IANA time zone used to bucket appointments.'),
       }),
     },
-    async ({ timeZone, view }) => {
+    async ({ timeZone, view, start, end }) => {
+      const range = { start, end };
       const served = await patients.readAs(client, async () => {
         return await client.legacy('Visits/VisitsList/LoadUpcoming', {
           timeZone,
@@ -41,11 +54,12 @@ export function registerVisitTools(
       if (isBriefView(view)) {
         return patientBriefResult(
           served.patient,
-          briefUpcomingVisits(served.data),
+          briefUpcomingVisits(served.data, range),
           'Visit type names are written by the health system.',
+          upcomingVisitNotes(served.data, range),
         );
       }
-      return viewResponse(view, served);
+      return viewResponse(view, { ...served, data: upcomingVisitsInRange(served.data, range) });
     },
   );
 

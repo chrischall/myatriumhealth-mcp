@@ -155,7 +155,7 @@ stated rather than inferred.
 | `mah_list_medications` | Medications with dosing instructions (sig) and prescriber |
 | `mah_list_test_results` | Labs and imaging: name, abnormal flag, date, provider comments (plain text), and the `key` to open each with `mah_get_test_result` |
 | `mah_get_test_result` | One result opened: header (type, status, collected/resulted, providers, abnormal flag), lab components with value, units, range, flag and recent history (values and comments are plain text in compact view: Epic HTML such as a pathology diagnosis is rendered, a fixed-width report keeps its layout), the report as clean text (narrative, impression, addenda, rendered report; inline images as `[image N: fileName=…]` placeholders), provider comments as text, scans and linked results. `status` is `available`, `not-released` or `not-found`. Opening a result marks it read in the portal. *Verified live for labs, reports and scans; comments and linked results not yet seen* |
-| `mah_list_upcoming_visits` | Upcoming and in-progress appointments |
+| `mah_list_upcoming_visits` | Upcoming and in-progress appointments; optional `start` / `end` (`YYYY-MM-DD`, both included) narrow them to a range of days |
 | `mah_list_past_visits` | Past visits, grouped by organization |
 | `mah_list_goals` | Patient goals |
 | `mah_get_health_summary` | Health-summary header and action plans |
@@ -209,6 +209,15 @@ line naming whose chart was read (a line starting with `-- ` is a note, not an i
 `mah_list_billing_accounts` (what's due; accounts with a balance only). The upcoming-visit
 line reads `VisitTypeName` and `PrimaryDate`, which have not been checked against a
 captured upcoming payload, so it falls back to `Appointment — no date` rather than guess.
+
+`mah_list_upcoming_visits` is the one of the three that takes a date range. The
+portal's upcoming list has no known date filter, so the range is applied here, to the date
+the brief line prints. Brief counts what the range hides that may still matter in
+a note: visits with no date, and an in-progress visit that began before the range (a
+hospital stay is dated by its first day). `compact` and `full` keep those visits instead.
+The other two answer the same whatever the day: `mah_list_messages` lists a folder's
+latest conversations, and `mah_list_billing_accounts` what is owed now (the billing page
+prints no due date).
 
 ## Sessions expire, and they do it quietly
 

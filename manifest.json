@@ -140,7 +140,7 @@
     },
     {
       "name": "mah_list_upcoming_visits",
-      "description": "List upcoming and in-progress appointments"
+      "description": "List upcoming and in-progress appointments, optionally within a range of days"
     },
     {
       "name": "mah_send_verification_code",
