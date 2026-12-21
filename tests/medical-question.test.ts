@@ -127,7 +127,7 @@ const ctx = (): unknown => ({
 function tools(p: Portal, opts: { readOnly?: boolean } = {}) {
   const handlers = new Map<string, { def: { description: string; annotations?: Record<string, unknown> }; fn: Handler }>();
   const server = { registerTool: (name: string, def: never, fn: Handler) => handlers.set(name, { def, fn }) } as never;
-  const client = new MyAtriumHealthClient({ transport: p.transport });
+  const client = new MyAtriumHealthClient({ minIntervalMs: 0, transport: p.transport });
   const patients = new PatientContext();
   registerMessageTools(server, client, patients, { readOnly: opts.readOnly ?? false, attachmentsSupported: true });
   const parse = (r: Result) => JSON.parse(r.content[0]!.text) as Record<string, unknown>;
@@ -360,7 +360,7 @@ describe('mah_send_medical_question — the read-only gate', () => {
 describe('mah_send_medical_question — a cancelled call', () => {
   /** Previews, then confirms with a call the client cancels while `endpoint` is in flight. */
   async function cancelDuring(p: Portal, endpoint: string | undefined): Promise<void> {
-    const client = new MyAtriumHealthClient({ transport: p.transport });
+    const client = new MyAtriumHealthClient({ minIntervalMs: 0, transport: p.transport });
     const h = await createTestHarness((server) =>
       registerMessageTools(server, client, new PatientContext(), { readOnly: false, attachmentsSupported: true }),
     );

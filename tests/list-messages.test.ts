@@ -46,7 +46,7 @@ function listMessages() {
     },
   } as never;
   process.env.MAH_PATIENT_FILE = `/tmp/mah-list-${Date.now()}-${Math.random()}.json`;
-  registerAccountTools(server, new MyAtriumHealthClient({ transport }), new PatientContext());
+  registerAccountTools(server, new MyAtriumHealthClient({ minIntervalMs: 0, transport }), new PatientContext());
   return async () => JSON.parse((await handler!({ folder: 1 })).content[0]!.text) as { data: Record<string, unknown>[] };
 }
 

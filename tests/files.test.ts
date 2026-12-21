@@ -123,7 +123,7 @@ function harness(opts: { bytes?: Bytes; api?: (init: FetchInit) => unknown; read
     registerTool: (name: string, _def: unknown, fn: (a: Record<string, unknown>) => Promise<unknown>) => handlers.set(name, fn),
   } as never;
   process.env.MAH_PATIENT_FILE = join(tmpdir(), `mah-files-${Date.now()}-${Math.random()}.json`);
-  const client = new MyAtriumHealthClient({ transport });
+  const client = new MyAtriumHealthClient({ minIntervalMs: 0, transport });
   const patients = new PatientContext();
   registerFileTools(server, client, patients, { readOnly: opts.readOnly ?? false });
   registerAccountTools(server, client, patients);

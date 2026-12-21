@@ -32,7 +32,7 @@ function harness(answer: (init: FetchInit) => unknown) {
     registerTool: (name: string, _def: unknown, fn: Handler) => handlers.set(name, fn),
   } as never;
   process.env.MAH_PATIENT_FILE = `/tmp/mah-complete-${Date.now()}-${Math.random()}.json`;
-  const client = new MyAtriumHealthClient({ transport });
+  const client = new MyAtriumHealthClient({ minIntervalMs: 0, transport });
   const patients = new PatientContext();
   registerResultTools(server, client, patients);
   registerVisitTools(server, client, patients);

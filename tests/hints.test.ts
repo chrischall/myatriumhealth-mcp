@@ -108,7 +108,7 @@ const transport: MahTransport = {
 
 async function harness() {
   process.env.MAH_PATIENT_FILE = `/tmp/mah-hints-${Date.now()}-${Math.random()}.json`;
-  const client = new MyAtriumHealthClient({ transport });
+  const client = new MyAtriumHealthClient({ minIntervalMs: 0, transport });
   const patients = new PatientContext();
   const auth = new MyAtriumHealthAuth({
     credentials: () => ({ username: 'u', password: 'p' }),

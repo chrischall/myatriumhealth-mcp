@@ -41,7 +41,7 @@ const stubTransport: MahTransport = {
 };
 
 async function healthcheck(auth: MyAtriumHealthAuth | undefined): Promise<Result> {
-  const client = new MyAtriumHealthClient({ transport: stubTransport });
+  const client = new MyAtriumHealthClient({ minIntervalMs: 0, transport: stubTransport });
   const h = await createTestHarness((server) =>
     registerMahHealthcheckTool(server, client, { auth, bridge: undefined }),
   );

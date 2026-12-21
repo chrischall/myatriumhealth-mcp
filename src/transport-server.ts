@@ -86,11 +86,13 @@ export class ServerTransport implements MahTransport {
         ...(init.headers !== undefined ? { headers: init.headers } : {}),
         ...(init.body !== undefined ? { body: init.body } : {}),
       });
+      const retryAfter = res.res.headers.get('retry-after');
       return {
         status: res.res.status,
         body: res.body,
         url: `${BASE}/${init.path}`,
         location: res.res.status >= 300 && res.res.status < 400 ? (res.res.headers.get('location') ?? '') : '',
+        ...(retryAfter !== null ? { retryAfter } : {}),
       };
     };
     // A lapsed session answers either with the login page itself (a 200) or
@@ -162,6 +164,8 @@ export class ServerTransport implements MahTransport {
       if (type !== null) out.contentType = type;
       if (disposition !== null) out.contentDisposition = disposition;
       if (location !== null) out.location = location;
+      const retryAfter = res.headers.get('retry-after');
+      if (retryAfter !== null) out.retryAfter = retryAfter;
       return out;
     };
     let out = await send();

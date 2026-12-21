@@ -33,7 +33,7 @@ const stubTransport: MahTransport = {
 };
 
 async function servedTools() {
-  const client = new MyAtriumHealthClient({ transport: stubTransport });
+  const client = new MyAtriumHealthClient({ minIntervalMs: 0, transport: stubTransport });
   const patients = new PatientContext();
   const auth = new MyAtriumHealthAuth({
     credentials: () => ({ username: 'u', password: 'p' }),
