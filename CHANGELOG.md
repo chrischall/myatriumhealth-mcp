@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.9.1](https://github.com/chrischall/myatriumhealth-mcp/compare/v1.9.0...v1.9.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **client:** pace requests and back off on rate limits ([#180](https://github.com/chrischall/myatriumhealth-mcp/issues/180)) ([d92a88d](https://github.com/chrischall/myatriumhealth-mcp/commit/d92a88d6f8b5066d2f13ec093915d2847135ba2f))
+
 ## [1.9.0](https://github.com/chrischall/myatriumhealth-mcp/compare/v1.8.2...v1.9.0) (2026-12-18)
 
 
