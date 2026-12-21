@@ -48,6 +48,8 @@ export interface FetchResult {
   status: number;
   body: string;
   url?: string;
+  /** The response's `Retry-After`, when the transport can see headers and one was sent. */
+  retryAfter?: string;
 }
 
 /**
@@ -65,6 +67,8 @@ export interface BinaryResult {
   /** A redirect target, when the transport does not follow redirects. */
   location?: string;
   url?: string;
+  /** The response's `Retry-After`, when the transport can see headers and one was sent. */
+  retryAfter?: string;
 }
 
 /** A binary answer that is really an HTML page, decoded; otherwise undefined. */

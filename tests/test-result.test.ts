@@ -163,7 +163,7 @@ function run(transport: MahTransport, calls: { path: string; body: Record<string
     registerTool: (name: string, _def: unknown, fn: never) => handlers.set(name, fn),
   } as never;
   process.env.MAH_PATIENT_FILE = join(tmpdir(), `mah-result-${Date.now()}-${Math.random()}.json`);
-  const client = new MyAtriumHealthClient({ transport });
+  const client = new MyAtriumHealthClient({ minIntervalMs: 0, transport });
   registerResultTools(server, client, new PatientContext());
   const call = (args: Record<string, unknown>) => handlers.get('mah_get_test_result')!({ includeHistory: true, ...args });
   const tool = async (name: string, args: Record<string, unknown>) =>

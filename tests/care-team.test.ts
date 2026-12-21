@@ -30,7 +30,7 @@ function careTeam(answer: (init: FetchInit) => unknown) {
     },
   } as never;
   process.env.MAH_PATIENT_FILE = `/tmp/mah-careteam-${Date.now()}-${Math.random()}.json`;
-  registerRecordTools(server, new MyAtriumHealthClient({ transport }), new PatientContext());
+  registerRecordTools(server, new MyAtriumHealthClient({ minIntervalMs: 0, transport }), new PatientContext());
   return async () =>
     JSON.parse((await handler!({})).content[0]!.text) as { data: Record<string, unknown>[] };
 }

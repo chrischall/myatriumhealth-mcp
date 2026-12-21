@@ -31,7 +31,7 @@ describe('retired arguments are tolerated, not rejected', () => {
     };
     process.env.MAH_PATIENT_FILE = `/tmp/mah-retired-${Date.now()}-${Math.random()}.json`;
     const server = new McpServer({ name: 't', version: '0' });
-    registerBillingTools(server, new MyAtriumHealthClient({ transport }), new PatientContext());
+    registerBillingTools(server, new MyAtriumHealthClient({ minIntervalMs: 0, transport }), new PatientContext());
     const [clientSide, serverSide] = ClientInMemory.createLinkedPair();
     await server.connect(serverSide as never);
     const client = new Client({ name: 'c', version: '0' });

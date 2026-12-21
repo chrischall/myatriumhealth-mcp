@@ -10,10 +10,21 @@
 // Both require the ASP.NET antiforgery token scraped from a signed-in page.
 
 
-import { McpToolError, sniffMimeBytes } from '@chrischall/mcp-utils';
+import {
+  cancellableSleep,
+  createThrottle,
+  currentCallSignal,
+  McpToolError,
+  parseRetryAfterMs,
+  RateLimitedError,
+  sniffMimeBytes,
+  withCallSignal,
+  type Throttle,
+} from '@chrischall/mcp-utils';
 import {
   binaryAsHtml,
   NotAcceptedError,
+  type BinaryResult,
   type FetchInit,
   type FetchResult,
   type MahTransport,
@@ -96,6 +107,21 @@ export interface PostOptions {
 
 /** Marks a POST that only reads, so the bridge may re-send it after a timeout. */
 const READ = { retryOnTimeout: true } as const;
+
+/**
+ * Light pacing between request starts. MyChart portals lock accounts that look
+ * automated, so a burst of tool calls reaches the portal spaced rather than
+ * together.
+ */
+export const DEFAULT_MIN_INTERVAL_MS = 250;
+/** Retries of a READ after a 429. Bounded so a call still finishes promptly. */
+export const MAX_RATE_LIMIT_RETRIES = 2;
+/** Longest single wait before a retry, whatever `Retry-After` asks for. */
+export const MAX_RATE_LIMIT_WAIT_MS = 5_000;
+/** Wait before retry N (1-based) is N times this when no `Retry-After` is sent. */
+const RATE_LIMIT_BACKOFF_MS = 1_000;
+/** A signal that never fires, for scheduling a throttle slot no cancellation may drop. */
+const NEVER_CANCELLED = new AbortController().signal;
 
 /** Path under the app root that reliably renders for a signed-in user. */
 const TOKEN_PAGE = 'Home';
@@ -198,6 +224,10 @@ export interface MyAtriumHealthClientOptions {
   transport: MahTransport;
   /** Which transport is in use, for sign-in remediation hints. Default `bridge`. */
   mode?: TransportMode;
+  /** Minimum spacing between request starts (default {@link DEFAULT_MIN_INTERVAL_MS}). */
+  minIntervalMs?: number;
+  /** Wait used between rate-limit retries — injectable for tests. */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 export class MyAtriumHealthClient {
@@ -211,9 +241,49 @@ export class MyAtriumHealthClient {
   private token: string | undefined;
   private inFlightToken: Promise<string> | undefined;
 
+  /** Spaces every request start, retries included. */
+  private readonly throttle: Throttle;
+  private readonly sleep: (ms: number) => Promise<void>;
+
   constructor(opts: MyAtriumHealthClientOptions) {
     this.transport = opts.transport;
     this.mode = opts.mode ?? 'bridge';
+    this.throttle = createThrottle({ minIntervalMs: opts.minIntervalMs ?? DEFAULT_MIN_INTERVAL_MS });
+    this.sleep = (ms) => cancellableSleep(ms, opts.sleep);
+  }
+
+  /**
+   * Send one request through the throttle. A 429 on a READ (a GET, or a POST
+   * marked `retryOnTimeout`) waits — `Retry-After` when the transport carries
+   * it, capped — and is re-sent at most {@link MAX_RATE_LIMIT_RETRIES} times.
+   * A 429 on anything that writes is reported at once and never re-sent.
+   */
+  private async paced<R extends { status: number; retryAfter?: string }>(
+    init: FetchInit,
+    call: (init: FetchInit) => Promise<R>,
+  ): Promise<R> {
+    const isRead = init.method === 'GET' || init.retryOnTimeout === true;
+    // The throttle drops a queued slot when the ambient call is cancelled. That
+    // is not this client's call to make: a cancelled send still has to discard
+    // its draft (RemoveComposeId), and each tool decides for itself what a
+    // cancellation stops. So the slot is scheduled under a signal that never
+    // fires, and the request itself runs under the call's own signal.
+    const outer = currentCallSignal();
+    const send = () => withCallSignal(NEVER_CANCELLED, () =>
+      this.throttle(() => withCallSignal(outer, () => call(init))));
+    let res = await send();
+    for (let attempt = 1; res.status === 429; attempt++) {
+      if (!isRead || attempt > MAX_RATE_LIMIT_RETRIES) {
+        const seconds = Number(res.retryAfter ?? Number.NaN);
+        throw new RateLimitedError('MyAtriumHealth', Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : undefined);
+      }
+      await this.sleep(parseRetryAfterMs(res.retryAfter, {
+        defaultMs: RATE_LIMIT_BACKOFF_MS * attempt,
+        capMs: MAX_RATE_LIMIT_WAIT_MS,
+      }));
+      res = await send();
+    }
+    return res;
   }
 
   async start(): Promise<void> {
@@ -226,10 +296,10 @@ export class MyAtriumHealthClient {
 
   /** Fetch a page under the app root, rejecting an expired session. */
   async page(path: string): Promise<string> {
-    const res: FetchResult = await this.transport.fetch({
-      method: 'GET',
-      path: path.replace(/^\/+/, ''),
-    });
+    const res: FetchResult = await this.paced(
+      { method: 'GET', path: path.replace(/^\/+/, '') },
+      (init) => this.transport.fetch(init),
+    );
     if (res.body.trim() === '') throw emptyBody(path, this.mode);
     if (isAuthWall(res.body)) throw notSignedIn(this.mode);
     return res.body;
@@ -307,7 +377,7 @@ export class MyAtriumHealthClient {
   }
 
   private async send<T>(init: FetchInit, endpoint: string): Promise<T> {
-    const res = await this.transport.fetch(init);
+    const res = await this.paced(init, (i) => this.transport.fetch(i));
     return this.parse<T>(res.body, endpoint);
   }
 
@@ -545,7 +615,10 @@ export class MyAtriumHealthClient {
         hint: 'Files need the browser bridge (fetchproxy) or bridge-less sign-in.',
       });
     }
-    const r = await fetchBytes({ method: 'GET', path: path.replace(/^\/+/, ''), retryOnTimeout: true });
+    const r: BinaryResult = await this.paced(
+      { method: 'GET', path: path.replace(/^\/+/, ''), retryOnTimeout: true },
+      fetchBytes,
+    );
     const where = path.split('?')[0] ?? path;
     if (r.status >= 300 && r.status < 400) {
       if (/Authentication\/Login|SecondaryValidation/i.test(r.location ?? '')) throw notSignedIn(this.mode);
@@ -723,3 +796,4 @@ export class MyAtriumHealthClient {
     });
   }
 }
+

@@ -29,7 +29,7 @@ function registeredToolNames(): string[] {
       names.push(name);
     },
   } as unknown as Parameters<typeof registerRecordTools>[0];
-  const client = new MyAtriumHealthClient({ transport: stubTransport });
+  const client = new MyAtriumHealthClient({ minIntervalMs: 0, transport: stubTransport });
   const patients = new PatientContext();
   registerRecordTools(server, client, patients);
   registerResultTools(server, client, patients);
@@ -129,7 +129,7 @@ describe('the view parameter', () => {
         out.set(name, Object.keys(config.inputSchema?.shape ?? {}));
       },
     } as unknown as Parameters<typeof registerRecordTools>[0];
-    const client = new MyAtriumHealthClient({ transport: stubTransport });
+    const client = new MyAtriumHealthClient({ minIntervalMs: 0, transport: stubTransport });
     const patients = new PatientContext();
     registerRecordTools(server, client, patients);
     registerResultTools(server, client, patients);
