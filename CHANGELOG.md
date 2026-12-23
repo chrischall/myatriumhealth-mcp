@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.9.2](https://github.com/chrischall/myatriumhealth-mcp/compare/v1.9.1...v1.9.2) (2026-12-23)
+
+
+### Bug Fixes
+
+* **deps:** bump @chrischall/mcp-utils to 3.17.1 ([#182](https://github.com/chrischall/myatriumhealth-mcp/issues/182)) ([8c0d67e](https://github.com/chrischall/myatriumhealth-mcp/commit/8c0d67e194389b38aecf83051c933cab02724d1d))
+* **deps:** bump the MCP SDK to 2.6.0 ([#184](https://github.com/chrischall/myatriumhealth-mcp/issues/184)) ([f636197](https://github.com/chrischall/myatriumhealth-mcp/commit/f6361973ff472de3f6f6c356cc48b9ef00062d31))
+
 ## [1.9.1](https://github.com/chrischall/myatriumhealth-mcp/compare/v1.9.0...v1.9.1) (2026-12-21)
 
 
