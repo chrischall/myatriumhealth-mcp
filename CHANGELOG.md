@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.9.3](https://github.com/chrischall/myatriumhealth-mcp/compare/v1.9.2...v1.9.3) (2026-12-24)
+
+
+### Bug Fixes
+
+* **deps:** bump @fetchproxy/server from 3.9.0 to 3.10.0 in the production-dependencies group ([#186](https://github.com/chrischall/myatriumhealth-mcp/issues/186)) ([091a9c6](https://github.com/chrischall/myatriumhealth-mcp/commit/091a9c60856425521bb1ba15b339498a132dcc63))
+
 ## [1.9.2](https://github.com/chrischall/myatriumhealth-mcp/compare/v1.9.1...v1.9.2) (2026-12-23)
 
 
